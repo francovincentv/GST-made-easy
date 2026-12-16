@@ -795,3 +795,45 @@ button, select {
   }
 }
 
+
+.error-message {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: #fdecec;
+  color: #b42318;
+  padding: 12px 15px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.error-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.error-message button {
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.panel-heading-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.business-selector {
+  border: 1px solid #dfe5ec;
+  background: white;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #35445a;
+}

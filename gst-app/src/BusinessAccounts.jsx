@@ -1,15 +1,21 @@
+import { useEffect, useState } from 'react'
+import { createBusiness, fetchBusinesses } from './api'
 
-import { useState } from 'react'
+const EMPTY_BUSINESS_FORM = {
+  name: '',
+  gstin: '',
+  pan: '',
+  state: '',
+  email: '',
+  phone: ''
+}
 
 function BusinessAccounts() {
-  const [business, setBusiness] = useState({
-    name: 'ABC Enterprises Pvt Ltd',
-    gstin: '29ABCDE1234F1Z5',
-    pan: 'ABCDE1234F',
-    state: 'Karnataka',
-    email: 'accounts@abc-enterprises.in',
-    phone: '+91 98765 43210'
-  })
+  const [businesses, setBusinesses] = useState([])
+  const [selectedBusinessId, setSelectedBusinessId] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
 
   const [members, setMembers] = useState([
     { id: 1, name: 'Admin User', email: 'admin@abc.in', role: 'Business Owner' },
@@ -26,16 +32,32 @@ function BusinessAccounts() {
     role: 'Employee'
   })
 
-  const [newBusiness, setNewBusiness] = useState({
-    name: '',
-    gstin: '',
-    pan: '',
-    state: '',
-    email: '',
-    phone: ''
-  })
-
+  const [newBusiness, setNewBusiness] = useState(EMPTY_BUSINESS_FORM)
   const [message, setMessage] = useState('')
+
+  async function loadBusinesses() {
+    setLoading(true)
+    setError('')
+    try {
+      const data = await fetchBusinesses()
+      setBusinesses(data)
+      setSelectedBusinessId(prev => {
+        if (prev && data.some(b => b.id === prev)) return prev
+        return data.length > 0 ? data[0].id : null
+      })
+    } catch (err) {
+      setError(err.message || 'Could not connect to the backend API.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadBusinesses()
+  }, [])
+
+  const activeBusiness =
+    businesses.find(b => b.id === selectedBusinessId) || businesses[0] || null
 
   function addUser(e) {
     e.preventDefault()
@@ -60,11 +82,26 @@ function BusinessAccounts() {
     setMessage('User removed successfully.')
   }
 
-  function registerBusiness(e) {
+  async function registerBusiness(e) {
     e.preventDefault()
-    setBusiness(newBusiness)
-    setShowBusinessForm(false)
-    setMessage('Business registered successfully.')
+    setError('')
+    setMessage('')
+    setSubmitting(true)
+
+    try {
+      const created = await createBusiness(newBusiness)
+      setBusinesses(prev =>
+        [...prev, created].sort((a, b) => a.businessName.localeCompare(b.businessName))
+      )
+      setSelectedBusinessId(created.id)
+      setNewBusiness(EMPTY_BUSINESS_FORM)
+      setShowBusinessForm(false)
+      setMessage('Business registered successfully.')
+    } catch (err) {
+      setError(err.message || 'Failed to register business.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -90,6 +127,16 @@ function BusinessAccounts() {
         </div>
       )}
 
+      {error && (
+        <div className="error-message">
+          <span>{error}</span>
+          <div className="error-actions">
+            <button type="button" onClick={loadBusinesses}>Retry</button>
+            <button type="button" onClick={() => setError('')}>×</button>
+          </div>
+        </div>
+      )}
+
       {showBusinessForm && (
         <section className="business-panel">
           <h2>Register a Business</h2>
@@ -101,7 +148,7 @@ function BusinessAccounts() {
                 <input
                   required
                   value={newBusiness.name}
-                  onChange={e => setNewBusiness({...newBusiness, name: e.target.value})}
+                  onChange={e => setNewBusiness({ ...newBusiness, name: e.target.value })}
                   placeholder="Enter registered business name"
                 />
               </label>
@@ -110,9 +157,10 @@ function BusinessAccounts() {
                 GSTIN *
                 <input
                   required
+                  minLength="15"
                   maxLength="15"
                   value={newBusiness.gstin}
-                  onChange={e => setNewBusiness({...newBusiness, gstin: e.target.value.toUpperCase()})}
+                  onChange={e => setNewBusiness({ ...newBusiness, gstin: e.target.value.toUpperCase() })}
                   placeholder="15-character GSTIN"
                 />
               </label>
@@ -121,9 +169,10 @@ function BusinessAccounts() {
                 PAN *
                 <input
                   required
+                  minLength="10"
                   maxLength="10"
                   value={newBusiness.pan}
-                  onChange={e => setNewBusiness({...newBusiness, pan: e.target.value.toUpperCase()})}
+                  onChange={e => setNewBusiness({ ...newBusiness, pan: e.target.value.toUpperCase() })}
                   placeholder="10-character PAN"
                 />
               </label>
@@ -133,7 +182,7 @@ function BusinessAccounts() {
                 <select
                   required
                   value={newBusiness.state}
-                  onChange={e => setNewBusiness({...newBusiness, state: e.target.value})}
+                  onChange={e => setNewBusiness({ ...newBusiness, state: e.target.value })}
                 >
                   <option value="">Select state</option>
                   {[
@@ -150,7 +199,7 @@ function BusinessAccounts() {
                   type="email"
                   required
                   value={newBusiness.email}
-                  onChange={e => setNewBusiness({...newBusiness, email: e.target.value})}
+                  onChange={e => setNewBusiness({ ...newBusiness, email: e.target.value })}
                   placeholder="business@example.com"
                 />
               </label>
@@ -159,7 +208,7 @@ function BusinessAccounts() {
                 Phone Number
                 <input
                   value={newBusiness.phone}
-                  onChange={e => setNewBusiness({...newBusiness, phone: e.target.value})}
+                  onChange={e => setNewBusiness({ ...newBusiness, phone: e.target.value })}
                   placeholder="Business phone number"
                 />
               </label>
@@ -169,8 +218,8 @@ function BusinessAccounts() {
               <button type="button" className="secondary-btn" onClick={() => setShowBusinessForm(false)}>
                 Cancel
               </button>
-              <button className="primary-btn" type="submit">
-                Register Business
+              <button className="primary-btn" type="submit" disabled={submitting}>
+                {submitting ? 'Registering...' : 'Register Business'}
               </button>
             </div>
           </form>
@@ -180,35 +229,58 @@ function BusinessAccounts() {
       <section className="business-panel">
         <div className="panel-heading">
           <h2>Business Profile</h2>
-          <span className="business-badge">● Active</span>
+          <div className="panel-heading-right">
+            {businesses.length > 1 && (
+              <select
+                className="business-selector"
+                value={activeBusiness?.id ?? ''}
+                onChange={e => setSelectedBusinessId(Number(e.target.value))}
+              >
+                {businesses.map(b => (
+                  <option key={b.id} value={b.id}>
+                    {b.businessName} ({b.gstin})
+                  </option>
+                ))}
+              </select>
+            )}
+            {activeBusiness && <span className="business-badge">● Active</span>}
+          </div>
         </div>
 
-        <div className="business-details">
-          <div>
-            <small>LEGAL BUSINESS NAME</small>
-            <strong>{business.name}</strong>
+        {loading ? (
+          <p className="subtext">Loading businesses from database...</p>
+        ) : !activeBusiness ? (
+          <p className="subtext">
+            No businesses found in the database yet. Click + Register Business to add one.
+          </p>
+        ) : (
+          <div className="business-details">
+            <div>
+              <small>LEGAL BUSINESS NAME</small>
+              <strong>{activeBusiness.businessName}</strong>
+            </div>
+            <div>
+              <small>GSTIN</small>
+              <strong>{activeBusiness.gstin}</strong>
+            </div>
+            <div>
+              <small>PAN</small>
+              <strong>{activeBusiness.pan}</strong>
+            </div>
+            <div>
+              <small>STATE</small>
+              <strong>{activeBusiness.state || '—'}</strong>
+            </div>
+            <div>
+              <small>BUSINESS EMAIL</small>
+              <strong>{activeBusiness.email || '—'}</strong>
+            </div>
+            <div>
+              <small>PHONE</small>
+              <strong>{activeBusiness.phone || '—'}</strong>
+            </div>
           </div>
-          <div>
-            <small>GSTIN</small>
-            <strong>{business.gstin}</strong>
-          </div>
-          <div>
-            <small>PAN</small>
-            <strong>{business.pan}</strong>
-          </div>
-          <div>
-            <small>STATE</small>
-            <strong>{business.state}</strong>
-          </div>
-          <div>
-            <small>BUSINESS EMAIL</small>
-            <strong>{business.email}</strong>
-          </div>
-          <div>
-            <small>PHONE</small>
-            <strong>{business.phone}</strong>
-          </div>
-        </div>
+        )}
       </section>
 
       <section className="business-panel">
@@ -235,7 +307,7 @@ function BusinessAccounts() {
                 <input
                   required
                   value={newUser.name}
-                  onChange={e => setNewUser({...newUser, name: e.target.value})}
+                  onChange={e => setNewUser({ ...newUser, name: e.target.value })}
                   placeholder="Enter full name"
                 />
               </label>
@@ -246,7 +318,7 @@ function BusinessAccounts() {
                   required
                   type="email"
                   value={newUser.email}
-                  onChange={e => setNewUser({...newUser, email: e.target.value})}
+                  onChange={e => setNewUser({ ...newUser, email: e.target.value })}
                   placeholder="Enter email address"
                 />
               </label>
@@ -255,7 +327,7 @@ function BusinessAccounts() {
                 Role *
                 <select
                   value={newUser.role}
-                  onChange={e => setNewUser({...newUser, role: e.target.value})}
+                  onChange={e => setNewUser({ ...newUser, role: e.target.value })}
                 >
                   <option>Employee</option>
                   <option>Accountant</option>
