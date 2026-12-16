@@ -10,9 +10,9 @@ const EMPTY_BUSINESS_FORM = {
   phone: ''
 }
 
-function BusinessAccounts() {
+function BusinessAccounts({ selectedBusiness, onSelectBusiness }) {
   const [businesses, setBusinesses] = useState([])
-  const [selectedBusinessId, setSelectedBusinessId] = useState(null)
+  const [selectedBusinessId, setSelectedBusinessId] = useState(selectedBusiness?.id ?? null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -43,6 +43,9 @@ function BusinessAccounts() {
       setBusinesses(data)
       setSelectedBusinessId(prev => {
         if (prev && data.some(b => b.id === prev)) return prev
+        if (selectedBusiness?.id && data.some(b => b.id === selectedBusiness.id)) {
+          return selectedBusiness.id
+        }
         return data.length > 0 ? data[0].id : null
       })
     } catch (err) {
@@ -57,7 +60,15 @@ function BusinessAccounts() {
   }, [])
 
   const activeBusiness =
-    businesses.find(b => b.id === selectedBusinessId) || businesses[0] || null
+    businesses.find(b => b.id === selectedBusinessId) || businesses[0] || selectedBusiness || null
+
+  function handleBusinessSwitch(id) {
+    setSelectedBusinessId(id)
+    const found = businesses.find(b => b.id === id)
+    if (found && onSelectBusiness) {
+      onSelectBusiness(found)
+    }
+  }
 
   function addUser(e) {
     e.preventDefault()
@@ -94,6 +105,9 @@ function BusinessAccounts() {
         [...prev, created].sort((a, b) => a.businessName.localeCompare(b.businessName))
       )
       setSelectedBusinessId(created.id)
+      if (onSelectBusiness) {
+        onSelectBusiness(created)
+      }
       setNewBusiness(EMPTY_BUSINESS_FORM)
       setShowBusinessForm(false)
       setMessage('Business registered successfully.')
@@ -234,7 +248,7 @@ function BusinessAccounts() {
               <select
                 className="business-selector"
                 value={activeBusiness?.id ?? ''}
-                onChange={e => setSelectedBusinessId(Number(e.target.value))}
+                onChange={e => handleBusinessSwitch(Number(e.target.value))}
               >
                 {businesses.map(b => (
                   <option key={b.id} value={b.id}>

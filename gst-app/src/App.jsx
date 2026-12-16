@@ -1,10 +1,58 @@
-
 import { useState } from 'react'
 import './App.css'
 import BusinessAccounts from './BusinessAccounts'
+import HomePage from './HomePage'
+
+const SESSION_KEY = 'tandem_selected_business'
+
+function loadSavedBusiness() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
 
 function App() {
+  const [selectedBusiness, setSelectedBusiness] = useState(loadSavedBusiness)
   const [activePage, setActivePage] = useState('Dashboard')
+
+  function handleLogin(business) {
+    setSelectedBusiness(business)
+    setActivePage('Dashboard')
+    try {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(business))
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function handleSelectBusiness(business) {
+    setSelectedBusiness(business)
+    try {
+      if (business) {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(business))
+      } else {
+        sessionStorage.removeItem(SESSION_KEY)
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function handleLogout() {
+    setSelectedBusiness(null)
+    try {
+      sessionStorage.removeItem(SESSION_KEY)
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  if (!selectedBusiness) {
+    return <HomePage onLogin={handleLogin} />
+  }
 
   const menu = [
     { title: 'Business Accounts', icon: '▦' },
@@ -18,14 +66,16 @@ function App() {
     { title: 'Reports', icon: '▥' },
   ]
 
+  const initials = (selectedBusiness.businessName || 'T').charAt(0).toUpperCase()
+
   return (
     <div className="app-layout">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-icon">G</div>
+          <div className="brand-icon">T</div>
           <div>
-            <h2>GST Connect</h2>
-            <small>Business Platform</small>
+            <h2>Tandem GST</h2>
+            <small>Tandem Business Suite</small>
           </div>
         </div>
 
@@ -53,10 +103,10 @@ function App() {
             <span>⚙</span> Settings
           </button>
           <div className="profile">
-            <div className="avatar">A</div>
+            <div className="avatar">{initials}</div>
             <div>
-              <strong>Admin User</strong>
-              <small>Business Owner</small>
+              <strong>{selectedBusiness.businessName}</strong>
+              <small>{selectedBusiness.gstin}</small>
             </div>
           </div>
         </div>
@@ -65,24 +115,29 @@ function App() {
       <main className="main-content">
         <header className="topbar">
           <div>
-            <span className="breadcrumb">Workspace / </span>
+            <span className="breadcrumb">Tandem GST / </span>
             <strong>{activePage}</strong>
           </div>
           <div className="top-actions">
-            <span className="status">● Demo Account</span>
-            <button className="notification">♧</button>
-            <div className="avatar">A</div>
+            <span className="status">● {selectedBusiness.businessName}</span>
+            <button className="switch-btn" onClick={handleLogout}>
+              Switch Company
+            </button>
+            <div className="avatar">{initials}</div>
           </div>
         </header>
 
         <div className="page-content">
           {activePage === 'Business Accounts' ? (
-              <BusinessAccounts />
-            ) : activePage === 'Dashboard' ? (
+            <BusinessAccounts
+              selectedBusiness={selectedBusiness}
+              onSelectBusiness={handleSelectBusiness}
+            />
+          ) : activePage === 'Dashboard' ? (
             <>
               <div className="welcome">
                 <div>
-                  <h1>Good morning, Admin!</h1>
+                  <h1>Good morning, {selectedBusiness.businessName}!</h1>
                   <p>Here is your business GST overview.</p>
                 </div>
                 <select defaultValue="2026-27">
@@ -94,12 +149,15 @@ function App() {
               <section className="business-card">
                 <div>
                   <small>ACTIVE BUSINESS</small>
-                  <h2>ABC Enterprises Pvt Ltd</h2>
-                  <p>GSTIN: 29ABCDE1234F1Z5</p>
+                  <h2>{selectedBusiness.businessName}</h2>
+                  <p>
+                    GSTIN: {selectedBusiness.gstin}
+                    {selectedBusiness.state ? ` · ${selectedBusiness.state}` : ''}
+                  </p>
                 </div>
                 <div className="business-right">
                   <span className="business-badge">● Active</span>
-                  <small>Primary Business Account</small>
+                  <small>Tandem GST Workspace</small>
                 </div>
               </section>
 
