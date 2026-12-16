@@ -1,6 +1,6 @@
 using GstConnect.Api.Data;
-using Microsoft.EntityFrameworkCore;
 using GstConnect.Api.Models;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -29,6 +29,7 @@ app.MapGet("/db-check", async (AppDbContext db) =>
         ? Results.Ok("Successfully connected to PostgreSQL!")
         : Results.Problem("Could not connect to PostgreSQL.");
 });
+
 app.MapPost("/api/businesses", async (
     Business business,
     AppDbContext db) =>
@@ -36,14 +37,14 @@ app.MapPost("/api/businesses", async (
     if (string.IsNullOrWhiteSpace(business.BusinessName))
         return Results.BadRequest("Business name is required.");
 
+    business.GSTIN = (business.GSTIN ?? string.Empty).Trim().ToUpperInvariant();
+    business.PAN = (business.PAN ?? string.Empty).Trim().ToUpperInvariant();
+
     if (business.GSTIN.Length != 15)
         return Results.BadRequest("GSTIN must contain exactly 15 characters.");
 
     if (business.PAN.Length != 10)
         return Results.BadRequest("PAN must contain exactly 10 characters.");
-
-    business.GSTIN = business.GSTIN.Trim().ToUpperInvariant();
-    business.PAN = business.PAN.Trim().ToUpperInvariant();
 
     if (await db.Businesses.AnyAsync(b => b.GSTIN == business.GSTIN))
         return Results.Conflict("This GSTIN is already registered.");
@@ -56,6 +57,7 @@ app.MapPost("/api/businesses", async (
         business
     );
 });
+
 app.MapGet("/api/businesses", async (AppDbContext db) =>
 {
     var businesses = await db.Businesses
@@ -64,4 +66,85 @@ app.MapGet("/api/businesses", async (AppDbContext db) =>
 
     return Results.Ok(businesses);
 });
+
+app.MapGet("/api/businesses/{businessId:int}/purchase-register", async (
+    int businessId,
+    string? period,
+    string? financialYear,
+    AppDbContext db) =>
+{
+    var query = db.PurchaseRegisters
+        .Where(p => p.BusinessId == businessId);
+
+    if (!string.IsNullOrWhiteSpace(period))
+        query = query.Where(p => p.PurchaseRegisterPeriod == period.Trim());
+
+    if (!string.IsNullOrWhiteSpace(financialYear))
+        query = query.Where(p => p.FinancialYear == financialYear.Trim());
+
+    var entries = await query
+        .OrderByDescending(p => p.InvoiceDate)
+        .ThenBy(p => p.InvoiceNumber)
+        .ToListAsync();
+
+    return Results.Ok(entries);
+});
+
+app.MapPost("/api/businesses/{businessId:int}/purchase-register", async (
+    int businessId,
+    PurchaseRegister entry,
+    AppDbContext db) =>
+{
+    if (!await db.Businesses.AnyAsync(b => b.Id == businessId))
+        return Results.NotFound($"Business {businessId} not found.");
+
+    entry.BusinessId = businessId;
+    entry.SupplierGstin = (entry.SupplierGstin ?? string.Empty).Trim().ToUpperInvariant();
+    entry.InvoiceNumber = (entry.InvoiceNumber ?? string.Empty).Trim();
+
+    if (entry.SupplierGstin.Length != 15)
+        return Results.BadRequest("Supplier GSTIN must contain exactly 15 characters.");
+
+    if (string.IsNullOrWhiteSpace(entry.InvoiceNumber))
+        return Results.BadRequest("Invoice number is required.");
+
+    if (entry.InvoiceDate == default)
+        return Results.BadRequest("Invoice date is required.");
+
+    if (string.IsNullOrWhiteSpace(entry.InvoicePeriod))
+        entry.InvoicePeriod = entry.InvoiceDate.ToString("yyyy-MM");
+
+    if (string.IsNullOrWhiteSpace(entry.FinancialYear))
+    {
+        var startYear = entry.InvoiceDate.Month >= 4
+            ? entry.InvoiceDate.Year
+            : entry.InvoiceDate.Year - 1;
+        entry.FinancialYear = $"{startYear}-{(startYear + 1) % 100:D2}";
+    }
+
+    if (string.IsNullOrWhiteSpace(entry.PurchaseRegisterPeriod))
+        entry.PurchaseRegisterPeriod = entry.InvoicePeriod;
+
+    entry.Gstr2bPeriod = string.IsNullOrWhiteSpace(entry.Gstr2bPeriod)
+        ? null
+        : entry.Gstr2bPeriod.Trim();
+
+    var exists = await db.PurchaseRegisters.AnyAsync(p =>
+        p.BusinessId == entry.BusinessId &&
+        p.SupplierGstin == entry.SupplierGstin &&
+        p.InvoiceNumber == entry.InvoiceNumber &&
+        p.FinancialYear == entry.FinancialYear);
+
+    if (exists)
+        return Results.Conflict("This invoice already exists in the purchase register for the financial year.");
+
+    db.PurchaseRegisters.Add(entry);
+    await db.SaveChangesAsync();
+
+    return Results.Created(
+        $"/api/businesses/{businessId}/purchase-register/{entry.Id}",
+        entry
+    );
+});
+
 app.Run();
