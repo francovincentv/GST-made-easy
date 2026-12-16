@@ -106,6 +106,7 @@ function normalizePurchaseEntry(item) {
   return {
     id: item.id ?? item.Id,
     businessId: item.businessId ?? item.BusinessId,
+    supplierName: item.supplierName ?? item.SupplierName ?? '',
     supplierGstin: item.supplierGstin ?? item.SupplierGstin ?? '',
     invoiceNumber: item.invoiceNumber ?? item.InvoiceNumber ?? '',
     invoiceDate: item.invoiceDate ?? item.InvoiceDate ?? '',
@@ -137,6 +138,7 @@ export async function fetchPurchaseRegister(businessId, { period = '', financial
 
 export async function createPurchaseRegisterEntry(businessId, entry) {
   const payload = {
+    supplierName: entry.supplierName?.trim() || null,
     supplierGstin: entry.supplierGstin.trim().toUpperCase(),
     invoiceNumber: entry.invoiceNumber.trim(),
     invoiceDate: entry.invoiceDate,

@@ -14,6 +14,9 @@ public class PurchaseRegister
     [JsonIgnore]
     public Business? Business { get; set; }
 
+    [MaxLength(200)]
+    public string? SupplierName { get; set; }
+
     [Required]
     [StringLength(15, MinimumLength = 15)]
     public string SupplierGstin { get; set; } = string.Empty;

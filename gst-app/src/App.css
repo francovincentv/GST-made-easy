@@ -1139,3 +1139,65 @@ button, select {
   flex-direction: column;
   gap: 4px;
 }
+
+.manual-purchase-form {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #7b8a9d;
+  margin-top: 4px;
+}
+
+.amounts-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+.amounts-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #46556a;
+}
+
+.amounts-grid input {
+  width: 100%;
+  padding: 11px;
+  border: 1px solid #dfe5ec;
+  border-radius: 6px;
+  background: white;
+  color: #263445;
+  font-size: 12px;
+}
+
+.amounts-grid input:focus {
+  outline: 2px solid #b5e5dd;
+  border-color: #168e80;
+}
+
+.derived-pill {
+  background: #e2f5f1;
+  color: #12786a;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 16px;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .amounts-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

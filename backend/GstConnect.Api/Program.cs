@@ -99,6 +99,9 @@ app.MapPost("/api/businesses/{businessId:int}/purchase-register", async (
         return Results.NotFound($"Business {businessId} not found.");
 
     entry.BusinessId = businessId;
+    entry.SupplierName = string.IsNullOrWhiteSpace(entry.SupplierName)
+        ? null
+        : entry.SupplierName.Trim();
     entry.SupplierGstin = (entry.SupplierGstin ?? string.Empty).Trim().ToUpperInvariant();
     entry.InvoiceNumber = (entry.InvoiceNumber ?? string.Empty).Trim();
 
@@ -147,7 +150,6 @@ app.MapPost("/api/businesses/{businessId:int}/purchase-register", async (
     );
 });
 
-
 app.MapPost("/api/businesses/{businessId:int}/purchase-register/bulk", async (
     int businessId,
     List<PurchaseRegister> entries,
@@ -159,15 +161,19 @@ app.MapPost("/api/businesses/{businessId:int}/purchase-register/bulk", async (
     if (entries is null || entries.Count == 0)
         return Results.BadRequest("No purchase register entries were provided.");
 
-    var existingKeys = new HashSet<string>(
-        await db.PurchaseRegisters
-            .Where(p => p.BusinessId == businessId)
-            .Select(p => p.SupplierGstin + "|" + p.InvoiceNumber + "|" + p.FinancialYear)
-            .ToListAsync(),
-        StringComparer.OrdinalIgnoreCase
-    );
+    var existingList = await db.PurchaseRegisters
+        .Where(p => p.BusinessId == businessId)
+        .ToListAsync();
 
-    var toInsert = new List<PurchaseRegister>();
+    var existingByKey = new Dictionary<string, PurchaseRegister>(StringComparer.OrdinalIgnoreCase);
+    foreach (var row in existingList)
+    {
+        var k = $"{row.SupplierGstin}|{row.InvoiceNumber}|{row.FinancialYear}";
+        existingByKey[k] = row;
+    }
+
+    var insertedByKey = new Dictionary<string, PurchaseRegister>(StringComparer.OrdinalIgnoreCase);
+    var updatedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     var errors = new List<object>();
 
     for (var i = 0; i < entries.Count; i++)
@@ -177,6 +183,9 @@ app.MapPost("/api/businesses/{businessId:int}/purchase-register/bulk", async (
 
         entry.Id = 0;
         entry.BusinessId = businessId;
+        entry.SupplierName = string.IsNullOrWhiteSpace(entry.SupplierName)
+            ? null
+            : entry.SupplierName.Trim();
         entry.SupplierGstin = (entry.SupplierGstin ?? string.Empty).Trim().ToUpperInvariant();
         entry.InvoiceNumber = (entry.InvoiceNumber ?? string.Empty).Trim();
 
@@ -217,24 +226,48 @@ app.MapPost("/api/businesses/{businessId:int}/purchase-register/bulk", async (
             : entry.Gstr2bPeriod.Trim();
 
         var key = $"{entry.SupplierGstin}|{entry.InvoiceNumber}|{entry.FinancialYear}";
-        if (!existingKeys.Add(key))
-        {
-            errors.Add(new { row = rowNumber, message = $"Duplicate invoice {entry.InvoiceNumber} for {entry.SupplierGstin} ({entry.FinancialYear})." });
-            continue;
-        }
 
-        toInsert.Add(entry);
+        if (existingByKey.TryGetValue(key, out var existing))
+        {
+            existing.SupplierName = entry.SupplierName ?? existing.SupplierName;
+            existing.InvoiceDate = entry.InvoiceDate;
+            existing.InvoicePeriod = entry.InvoicePeriod;
+            existing.PurchaseRegisterPeriod = entry.PurchaseRegisterPeriod;
+            existing.Gstr2bPeriod = entry.Gstr2bPeriod ?? existing.Gstr2bPeriod;
+            existing.TaxableValue = entry.TaxableValue;
+            existing.Igst = entry.Igst;
+            existing.Cgst = entry.Cgst;
+            existing.Sgst = entry.Sgst;
+            updatedKeys.Add(key);
+        }
+        else if (insertedByKey.TryGetValue(key, out var pending))
+        {
+            pending.SupplierName = entry.SupplierName ?? pending.SupplierName;
+            pending.InvoiceDate = entry.InvoiceDate;
+            pending.InvoicePeriod = entry.InvoicePeriod;
+            pending.PurchaseRegisterPeriod = entry.PurchaseRegisterPeriod;
+            pending.Gstr2bPeriod = entry.Gstr2bPeriod ?? pending.Gstr2bPeriod;
+            pending.TaxableValue = entry.TaxableValue;
+            pending.Igst = entry.Igst;
+            pending.Cgst = entry.Cgst;
+            pending.Sgst = entry.Sgst;
+        }
+        else
+        {
+            insertedByKey[key] = entry;
+            db.PurchaseRegisters.Add(entry);
+        }
     }
 
-    if (toInsert.Count > 0)
+    if (insertedByKey.Count > 0 || updatedKeys.Count > 0)
     {
-        db.PurchaseRegisters.AddRange(toInsert);
         await db.SaveChangesAsync();
     }
 
     return Results.Ok(new
     {
-        inserted = toInsert.Count,
+        inserted = insertedByKey.Count,
+        updated = updatedKeys.Count,
         skipped = errors.Count,
         errors
     });

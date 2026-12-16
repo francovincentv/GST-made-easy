@@ -7,13 +7,10 @@ import {
 } from './api'
 
 const EMPTY_FORM = {
+  supplierName: '',
   supplierGstin: '',
   invoiceNumber: '',
   invoiceDate: '',
-  financialYear: '',
-  invoicePeriod: '',
-  purchaseRegisterPeriod: '',
-  gstr2bPeriod: '',
   taxableValue: '',
   igst: '0',
   cgst: '0',
@@ -57,14 +54,12 @@ function parseExcelDate(value) {
   const str = String(value).trim()
   if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str
 
-  // DD-MMM-YYYY e.g. 25-Nov-2026
   const dmyText = str.match(/^(\d{1,2})[-\s/]([A-Za-z]{3})[-\s/](\d{4})$/)
   if (dmyText) {
     const m = MONTH_MAP[dmyText[2].toLowerCase()]
     if (m) return `${dmyText[3]}-${m}-${dmyText[1].padStart(2, '0')}`
   }
 
-  // DD/MM/YYYY or DD-MM-YYYY
   const dmyNum = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/)
   if (dmyNum) {
     return `${dmyNum[3]}-${dmyNum[2].padStart(2, '0')}-${dmyNum[1].padStart(2, '0')}`
@@ -138,16 +133,7 @@ function PurchaseInvoices({ selectedBusiness }) {
     loadEntries(periodFilter, fyFilter)
   }, [selectedBusiness?.id])
 
-  function handleDateChange(value) {
-    const { invoicePeriod, financialYear } = derivePeriodAndFy(value)
-    setForm(prev => ({
-      ...prev,
-      invoiceDate: value,
-      invoicePeriod: invoicePeriod || prev.invoicePeriod,
-      financialYear: financialYear || prev.financialYear,
-      purchaseRegisterPeriod: prev.purchaseRegisterPeriod || invoicePeriod,
-    }))
-  }
+  const derivedMeta = derivePeriodAndFy(form.invoiceDate)
 
   async function handleManualSubmit(e) {
     e.preventDefault()
@@ -156,7 +142,12 @@ function PurchaseInvoices({ selectedBusiness }) {
     setUploadErrors([])
     setSubmitting(true)
     try {
-      const created = await createPurchaseRegisterEntry(selectedBusiness.id, form)
+      const created = await createPurchaseRegisterEntry(selectedBusiness.id, {
+        ...form,
+        financialYear: derivedMeta.financialYear,
+        invoicePeriod: derivedMeta.invoicePeriod,
+        purchaseRegisterPeriod: derivedMeta.invoicePeriod,
+      })
       setEntries(prev => [created, ...prev])
       setForm(EMPTY_FORM)
       setShowForm(false)
@@ -171,6 +162,7 @@ function PurchaseInvoices({ selectedBusiness }) {
   function handleDownloadTemplate() {
     const sampleRows = [
       {
+        'Supplier Name': 'Apex Components Pvt Ltd',
         'Supplier GSTIN': '32ABCDE1234F1Z5',
         'Invoice Number': 'INV-00125',
         'Invoice Date': '2026-11-25',
@@ -233,6 +225,9 @@ function PurchaseInvoices({ selectedBusiness }) {
         ).trim()
 
         return {
+          supplierName: String(
+            pickField(map, ['suppliername', 'supplier', 'vendorname', 'vendor', 'partyname', 'tradename'])
+          ).trim() || null,
           supplierGstin: String(
             pickField(map, ['suppliergstin', 'gstin', 'vendorgstin'])
           ).trim().toUpperCase(),
@@ -253,14 +248,16 @@ function PurchaseInvoices({ selectedBusiness }) {
 
       const result = await bulkUploadPurchaseRegister(selectedBusiness.id, payload)
       const inserted = result.inserted ?? 0
+      const updated = result.updated ?? 0
       const skipped = result.skipped ?? 0
       const rowErrors = Array.isArray(result.errors) ? result.errors : []
 
-      setMessage(
-        `Upload complete: ${inserted} invoice${inserted === 1 ? '' : 's'} imported` +
-          (skipped ? `, ${skipped} skipped` : '') +
-          '.'
-      )
+      const parts = []
+      if (inserted) parts.push(`${inserted} added`)
+      if (updated) parts.push(`${updated} updated`)
+      if (skipped) parts.push(`${skipped} invalid skipped`)
+
+      setMessage(`Upload complete: ${parts.length ? parts.join(', ') : 'no changes'}.`)
       setUploadErrors(rowErrors)
       await loadEntries(periodFilter, fyFilter)
     } catch (err) {
@@ -344,7 +341,7 @@ function PurchaseInvoices({ selectedBusiness }) {
 
       {uploadErrors.length > 0 && (
         <section className="business-panel upload-errors-panel">
-          <h3>Rows skipped during Excel upload ({uploadErrors.length})</h3>
+          <h3>Invalid rows skipped during Excel upload ({uploadErrors.length})</h3>
           <ul>
             {uploadErrors.slice(0, 10).map((item, idx) => (
               <li key={idx}>
@@ -359,10 +356,35 @@ function PurchaseInvoices({ selectedBusiness }) {
       )}
 
       {showForm && (
-        <section className="business-panel">
-          <h2>Add Purchase Register Record</h2>
-          <form onSubmit={handleManualSubmit}>
+        <section className="business-panel manual-purchase-panel">
+          <div className="panel-heading">
+            <div>
+              <h2>Add Purchase Invoice</h2>
+              <p className="subtext">
+                Financial Year and Period are calculated automatically from the invoice date.
+              </p>
+            </div>
+            {derivedMeta.financialYear && (
+              <span className="derived-pill">
+                FY {derivedMeta.financialYear} · Period {derivedMeta.invoicePeriod}
+              </span>
+            )}
+          </div>
+
+          <form onSubmit={handleManualSubmit} className="manual-purchase-form">
+            <div className="form-section-label">Invoice Details</div>
             <div className="form-grid">
+              <label>
+                Supplier Name *
+                <input
+                  required
+                  maxLength="200"
+                  value={form.supplierName}
+                  onChange={e => setForm({ ...form, supplierName: e.target.value })}
+                  placeholder="Apex Components Pvt Ltd"
+                />
+              </label>
+
               <label>
                 Supplier GSTIN *
                 <input
@@ -394,57 +416,15 @@ function PurchaseInvoices({ selectedBusiness }) {
                   type="date"
                   required
                   value={form.invoiceDate}
-                  onChange={e => handleDateChange(e.target.value)}
+                  onChange={e => setForm({ ...form, invoiceDate: e.target.value })}
                 />
               </label>
+            </div>
 
+            <div className="form-section-label">Tax & Amounts (₹)</div>
+            <div className="amounts-grid">
               <label>
-                Financial Year *
-                <input
-                  required
-                  maxLength="7"
-                  value={form.financialYear}
-                  onChange={e => setForm({ ...form, financialYear: e.target.value })}
-                  placeholder="2026-27"
-                />
-              </label>
-
-              <label>
-                Invoice Period *
-                <input
-                  required
-                  maxLength="7"
-                  value={form.invoicePeriod}
-                  onChange={e => setForm({ ...form, invoicePeriod: e.target.value })}
-                  placeholder="2026-11"
-                />
-              </label>
-
-              <label>
-                Purchase Register Period *
-                <input
-                  required
-                  maxLength="7"
-                  value={form.purchaseRegisterPeriod}
-                  onChange={e =>
-                    setForm({ ...form, purchaseRegisterPeriod: e.target.value })
-                  }
-                  placeholder="2026-11"
-                />
-              </label>
-
-              <label>
-                GSTR-2B Period (optional)
-                <input
-                  maxLength="7"
-                  value={form.gstr2bPeriod}
-                  onChange={e => setForm({ ...form, gstr2bPeriod: e.target.value })}
-                  placeholder="2026-12"
-                />
-              </label>
-
-              <label>
-                Taxable Value (₹) *
+                Taxable Value *
                 <input
                   type="number"
                   step="0.01"
@@ -457,7 +437,7 @@ function PurchaseInvoices({ selectedBusiness }) {
               </label>
 
               <label>
-                IGST (₹)
+                IGST
                 <input
                   type="number"
                   step="0.01"
@@ -468,7 +448,7 @@ function PurchaseInvoices({ selectedBusiness }) {
               </label>
 
               <label>
-                CGST (₹)
+                CGST
                 <input
                   type="number"
                   step="0.01"
@@ -479,7 +459,7 @@ function PurchaseInvoices({ selectedBusiness }) {
               </label>
 
               <label>
-                SGST (₹)
+                SGST
                 <input
                   type="number"
                   step="0.01"
@@ -534,7 +514,7 @@ function PurchaseInvoices({ selectedBusiness }) {
           <div>
             <h2>Purchase Register Records</h2>
             <p className="subtext">
-              Upload an Excel/CSV file or add invoices manually for GST reconciliation.
+              Upload an Excel/CSV file (duplicates automatically update) or add invoices manually.
             </p>
           </div>
 
@@ -587,11 +567,11 @@ function PurchaseInvoices({ selectedBusiness }) {
             <table className="users-table purchase-table">
               <thead>
                 <tr>
+                  <th>SUPPLIER</th>
                   <th>SUPPLIER GSTIN</th>
                   <th>INVOICE NO</th>
                   <th>INVOICE DATE</th>
                   <th>FY</th>
-                  <th>INV PERIOD</th>
                   <th>PR PERIOD</th>
                   <th>GSTR-2B</th>
                   <th className="num">TAXABLE VALUE</th>
@@ -603,11 +583,11 @@ function PurchaseInvoices({ selectedBusiness }) {
               <tbody>
                 {entries.map(item => (
                   <tr key={item.id}>
-                    <td><strong>{item.supplierGstin}</strong></td>
+                    <td><strong>{item.supplierName || '—'}</strong></td>
+                    <td>{item.supplierGstin}</td>
                     <td>{item.invoiceNumber}</td>
                     <td>{item.invoiceDate}</td>
                     <td>{item.financialYear}</td>
-                    <td>{item.invoicePeriod}</td>
                     <td>{item.purchaseRegisterPeriod}</td>
                     <td>{item.gstr2bPeriod || '—'}</td>
                     <td className="num">{formatInr(item.taxableValue)}</td>
