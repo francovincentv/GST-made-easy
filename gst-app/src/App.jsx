@@ -2,6 +2,7 @@ import { useState } from 'react'
 import './App.css'
 import BusinessAccounts from './BusinessAccounts'
 import HomePage from './HomePage'
+import Gstr2b from './Gstr2b'
 import PurchaseInvoices from './PurchaseInvoices'
 
 const SESSION_KEY = 'tandem_selected_business'
@@ -60,6 +61,7 @@ function App() {
     { title: 'Dashboard', icon: '⌂' },
     { title: 'Sales Invoices', icon: '↗' },
     { title: 'Purchase Invoices', icon: '↙' },
+    { title: 'GSTR 2B', icon: '▧' },
     { title: 'GST Reconciliation', icon: '⇄' },
     { title: 'E-Invoice', icon: '▤' },
     { title: 'E-Way Bill', icon: '⇢' },
@@ -136,6 +138,8 @@ function App() {
             />
           ) : activePage === 'Purchase Invoices' ? (
             <PurchaseInvoices selectedBusiness={selectedBusiness} />
+          ) : activePage === 'GSTR 2B' ? (
+            <Gstr2b selectedBusiness={selectedBusiness} />
           ) : activePage === 'Dashboard' ? (
             <>
               <div className="welcome">

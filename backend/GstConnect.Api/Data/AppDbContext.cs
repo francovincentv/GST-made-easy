@@ -12,6 +12,7 @@ public class AppDbContext : DbContext
 
     public DbSet<Business> Businesses => Set<Business>();
     public DbSet<PurchaseRegister> PurchaseRegisters => Set<PurchaseRegister>();
+    public DbSet<Gstr2bEntry> Gstr2bEntries => Set<Gstr2bEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -33,6 +34,19 @@ public class AppDbContext : DbContext
 
             entity.HasIndex(p => new { p.BusinessId, p.PurchaseRegisterPeriod });
             entity.HasIndex(p => new { p.BusinessId, p.Gstr2bPeriod });
+        });
+
+        modelBuilder.Entity<Gstr2bEntry>(entity =>
+        {
+            entity.HasOne(g => g.Business)
+                .WithMany()
+                .HasForeignKey(g => g.BusinessId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(g => new { g.BusinessId, g.SupplierGstin, g.InvoiceNumber, g.FinancialYear })
+                .IsUnique();
+
+            entity.HasIndex(g => new { g.BusinessId, g.Gstr2bPeriod });
         });
     }
 }

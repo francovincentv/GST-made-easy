@@ -179,3 +179,81 @@ export async function bulkUploadPurchaseRegister(businessId, entries) {
 
   return response.json();
 }
+
+function normalizeGstr2bEntry(item) {
+  return {
+    id: item.id ?? item.Id,
+    businessId: item.businessId ?? item.BusinessId,
+    supplierName: item.supplierName ?? item.SupplierName ?? '',
+    supplierGstin: item.supplierGstin ?? item.SupplierGstin ?? '',
+    invoiceNumber: item.invoiceNumber ?? item.InvoiceNumber ?? '',
+    invoiceDate: item.invoiceDate ?? item.InvoiceDate ?? '',
+    financialYear: item.financialYear ?? item.FinancialYear ?? '',
+    invoicePeriod: item.invoicePeriod ?? item.InvoicePeriod ?? '',
+    gstr2bPeriod: item.gstr2bPeriod ?? item.Gstr2bPeriod ?? '',
+    taxableValue: Number(item.taxableValue ?? item.TaxableValue ?? 0),
+    igst: Number(item.igst ?? item.Igst ?? 0),
+    cgst: Number(item.cgst ?? item.Cgst ?? 0),
+    sgst: Number(item.sgst ?? item.Sgst ?? 0),
+    itcAvailability: item.itcAvailability ?? item.ItcAvailability ?? 'Yes',
+    createdAt: item.createdAt ?? item.CreatedAt ?? null,
+  };
+}
+
+export async function fetchGstr2b(businessId, { period = '', financialYear = '' } = {}) {
+  const params = new URLSearchParams();
+  if (period) params.set('period', period);
+  if (financialYear) params.set('financialYear', financialYear);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/gstr2b${qs}`);
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to load GSTR-2B records from the database.'));
+  }
+  const data = await response.json();
+  return Array.isArray(data) ? data.map(normalizeGstr2bEntry) : [];
+}
+
+export async function createGstr2bEntry(businessId, entry) {
+  const payload = {
+    supplierName: entry.supplierName?.trim() || null,
+    supplierGstin: entry.supplierGstin.trim().toUpperCase(),
+    invoiceNumber: entry.invoiceNumber.trim(),
+    invoiceDate: entry.invoiceDate,
+    financialYear: entry.financialYear?.trim() || '',
+    invoicePeriod: entry.invoicePeriod?.trim() || '',
+    gstr2bPeriod: entry.gstr2bPeriod?.trim() || '',
+    taxableValue: Number(entry.taxableValue) || 0,
+    igst: Number(entry.igst) || 0,
+    cgst: Number(entry.cgst) || 0,
+    sgst: Number(entry.sgst) || 0,
+    itcAvailability: entry.itcAvailability?.trim() || 'Yes',
+  };
+
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/gstr2b`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to save GSTR-2B record.'));
+  }
+
+  const created = await response.json();
+  return normalizeGstr2bEntry(created);
+}
+
+export async function bulkUploadGstr2b(businessId, entries) {
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/gstr2b/bulk`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(entries),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to upload GSTR-2B file.'));
+  }
+
+  return response.json();
+}
