@@ -147,4 +147,97 @@ app.MapPost("/api/businesses/{businessId:int}/purchase-register", async (
     );
 });
 
+
+app.MapPost("/api/businesses/{businessId:int}/purchase-register/bulk", async (
+    int businessId,
+    List<PurchaseRegister> entries,
+    AppDbContext db) =>
+{
+    if (!await db.Businesses.AnyAsync(b => b.Id == businessId))
+        return Results.NotFound($"Business {businessId} not found.");
+
+    if (entries is null || entries.Count == 0)
+        return Results.BadRequest("No purchase register entries were provided.");
+
+    var existingKeys = new HashSet<string>(
+        await db.PurchaseRegisters
+            .Where(p => p.BusinessId == businessId)
+            .Select(p => p.SupplierGstin + "|" + p.InvoiceNumber + "|" + p.FinancialYear)
+            .ToListAsync(),
+        StringComparer.OrdinalIgnoreCase
+    );
+
+    var toInsert = new List<PurchaseRegister>();
+    var errors = new List<object>();
+
+    for (var i = 0; i < entries.Count; i++)
+    {
+        var rowNumber = i + 2; // Excel row number (header = row 1)
+        var entry = entries[i];
+
+        entry.Id = 0;
+        entry.BusinessId = businessId;
+        entry.SupplierGstin = (entry.SupplierGstin ?? string.Empty).Trim().ToUpperInvariant();
+        entry.InvoiceNumber = (entry.InvoiceNumber ?? string.Empty).Trim();
+
+        if (entry.SupplierGstin.Length != 15)
+        {
+            errors.Add(new { row = rowNumber, message = "Supplier GSTIN must be 15 characters." });
+            continue;
+        }
+
+        if (string.IsNullOrWhiteSpace(entry.InvoiceNumber))
+        {
+            errors.Add(new { row = rowNumber, message = "Invoice Number is required." });
+            continue;
+        }
+
+        if (entry.InvoiceDate == default)
+        {
+            errors.Add(new { row = rowNumber, message = "Invoice Date is invalid or missing." });
+            continue;
+        }
+
+        if (string.IsNullOrWhiteSpace(entry.InvoicePeriod))
+            entry.InvoicePeriod = entry.InvoiceDate.ToString("yyyy-MM");
+
+        if (string.IsNullOrWhiteSpace(entry.FinancialYear))
+        {
+            var startYear = entry.InvoiceDate.Month >= 4
+                ? entry.InvoiceDate.Year
+                : entry.InvoiceDate.Year - 1;
+            entry.FinancialYear = $"{startYear}-{(startYear + 1) % 100:D2}";
+        }
+
+        if (string.IsNullOrWhiteSpace(entry.PurchaseRegisterPeriod))
+            entry.PurchaseRegisterPeriod = entry.InvoicePeriod;
+
+        entry.Gstr2bPeriod = string.IsNullOrWhiteSpace(entry.Gstr2bPeriod)
+            ? null
+            : entry.Gstr2bPeriod.Trim();
+
+        var key = $"{entry.SupplierGstin}|{entry.InvoiceNumber}|{entry.FinancialYear}";
+        if (!existingKeys.Add(key))
+        {
+            errors.Add(new { row = rowNumber, message = $"Duplicate invoice {entry.InvoiceNumber} for {entry.SupplierGstin} ({entry.FinancialYear})." });
+            continue;
+        }
+
+        toInsert.Add(entry);
+    }
+
+    if (toInsert.Count > 0)
+    {
+        db.PurchaseRegisters.AddRange(toInsert);
+        await db.SaveChangesAsync();
+    }
+
+    return Results.Ok(new
+    {
+        inserted = toInsert.Count,
+        skipped = errors.Count,
+        errors
+    });
+});
+
 app.Run();

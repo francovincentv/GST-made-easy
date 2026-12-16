@@ -2,6 +2,7 @@ import { useState } from 'react'
 import './App.css'
 import BusinessAccounts from './BusinessAccounts'
 import HomePage from './HomePage'
+import PurchaseInvoices from './PurchaseInvoices'
 
 const SESSION_KEY = 'tandem_selected_business'
 
@@ -133,6 +134,8 @@ function App() {
               selectedBusiness={selectedBusiness}
               onSelectBusiness={handleSelectBusiness}
             />
+          ) : activePage === 'Purchase Invoices' ? (
+            <PurchaseInvoices selectedBusiness={selectedBusiness} />
           ) : activePage === 'Dashboard' ? (
             <>
               <div className="welcome">

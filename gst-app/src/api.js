@@ -101,3 +101,79 @@ export async function createBusiness(business) {
   const created = await response.json();
   return normalizeBusiness(created);
 }
+
+function normalizePurchaseEntry(item) {
+  return {
+    id: item.id ?? item.Id,
+    businessId: item.businessId ?? item.BusinessId,
+    supplierGstin: item.supplierGstin ?? item.SupplierGstin ?? '',
+    invoiceNumber: item.invoiceNumber ?? item.InvoiceNumber ?? '',
+    invoiceDate: item.invoiceDate ?? item.InvoiceDate ?? '',
+    financialYear: item.financialYear ?? item.FinancialYear ?? '',
+    invoicePeriod: item.invoicePeriod ?? item.InvoicePeriod ?? '',
+    purchaseRegisterPeriod: item.purchaseRegisterPeriod ?? item.PurchaseRegisterPeriod ?? '',
+    gstr2bPeriod: item.gstr2bPeriod ?? item.Gstr2bPeriod ?? '',
+    taxableValue: Number(item.taxableValue ?? item.TaxableValue ?? 0),
+    igst: Number(item.igst ?? item.Igst ?? 0),
+    cgst: Number(item.cgst ?? item.Cgst ?? 0),
+    sgst: Number(item.sgst ?? item.Sgst ?? 0),
+    createdAt: item.createdAt ?? item.CreatedAt ?? null,
+  };
+}
+
+export async function fetchPurchaseRegister(businessId, { period = '', financialYear = '' } = {}) {
+  const params = new URLSearchParams();
+  if (period) params.set('period', period);
+  if (financialYear) params.set('financialYear', financialYear);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/purchase-register${qs}`);
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to load purchase invoices from the database.'));
+  }
+  const data = await response.json();
+  return Array.isArray(data) ? data.map(normalizePurchaseEntry) : [];
+}
+
+export async function createPurchaseRegisterEntry(businessId, entry) {
+  const payload = {
+    supplierGstin: entry.supplierGstin.trim().toUpperCase(),
+    invoiceNumber: entry.invoiceNumber.trim(),
+    invoiceDate: entry.invoiceDate,
+    financialYear: entry.financialYear?.trim() || '',
+    invoicePeriod: entry.invoicePeriod?.trim() || '',
+    purchaseRegisterPeriod: entry.purchaseRegisterPeriod?.trim() || '',
+    gstr2bPeriod: entry.gstr2bPeriod?.trim() || null,
+    taxableValue: Number(entry.taxableValue) || 0,
+    igst: Number(entry.igst) || 0,
+    cgst: Number(entry.cgst) || 0,
+    sgst: Number(entry.sgst) || 0,
+  };
+
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/purchase-register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to save purchase invoice.'));
+  }
+
+  const created = await response.json();
+  return normalizePurchaseEntry(created);
+}
+
+export async function bulkUploadPurchaseRegister(businessId, entries) {
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/purchase-register/bulk`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(entries),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to upload purchase register file.'));
+  }
+
+  return response.json();
+}
