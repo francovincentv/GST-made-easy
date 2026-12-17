@@ -33,12 +33,14 @@ function GstReconciliation({ selectedBusiness }) {
   const [fyFilter, setFyFilter] = useState('')
   const [periodFilter, setPeriodFilter] = useState('')
   const [tolerance, setTolerance] = useState('1')
+  const [includeLocked, setIncludeLocked] = useState(false)
   const [activeTab, setActiveTab] = useState('All')
 
   async function runReconciliation(
     fy = fyFilter,
     period = periodFilter,
-    tol = tolerance
+    tol = tolerance,
+    showLocked = includeLocked
   ) {
     if (!selectedBusiness?.id) return
     setLoading(true)
@@ -48,6 +50,7 @@ function GstReconciliation({ selectedBusiness }) {
         financialYear: fy.trim(),
         period: period.trim(),
         tolerance: tol === '' ? 1 : Number(tol),
+        includeLocked: showLocked,
       })
       setData(result)
     } catch (err) {
@@ -58,8 +61,8 @@ function GstReconciliation({ selectedBusiness }) {
   }
 
   useEffect(() => {
-    runReconciliation(fyFilter, periodFilter, tolerance)
-  }, [selectedBusiness?.id])
+    runReconciliation(fyFilter, periodFilter, tolerance, includeLocked)
+  }, [selectedBusiness?.id, includeLocked])
 
   const summary = data?.summary ?? {
     total: 0,
@@ -67,6 +70,7 @@ function GstReconciliation({ selectedBusiness }) {
     mismatched: 0,
     missingInGstr2b: 0,
     missingInPurchaseRegister: 0,
+    lockedCount: 0,
     matchRate: 0,
     prTotalTaxable: 0,
     gstr2bTotalTaxable: 0,
@@ -105,6 +109,9 @@ function GstReconciliation({ selectedBusiness }) {
       'PR Total Tax': item.prTotalTax,
       '2B Total Tax': item.gstr2bTotalTax,
       'Tax Difference (PR - 2B)': item.taxDifference,
+      'Return Status': item.claimInfo
+        ? `${item.claimInfo.status} (${item.claimInfo.returnType} ${item.claimInfo.returnPeriod})`
+        : 'Unclaimed',
       Discrepancies: (item.differences || []).join('; '),
     }))
     const ws = XLSX.utils.json_to_sheet(rows)
@@ -246,6 +253,15 @@ function GstReconciliation({ selectedBusiness }) {
               title="Rounding tolerance in ₹"
               style={{ width: 105 }}
             />
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#46556a', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={includeLocked}
+                onChange={e => setIncludeLocked(e.target.checked)}
+                style={{ width: 'auto' }}
+              />
+              Include locked / filed{summary.lockedCount > 0 ? ` (${summary.lockedCount})` : ''}
+            </label>
             <button type="submit" className="secondary-btn">Apply</button>
           </form>
         </div>
@@ -281,6 +297,11 @@ function GstReconciliation({ selectedBusiness }) {
                   <tr key={item.key}>
                     <td>
                       <span className={statusClass(item.status)}>{item.status}</span>
+                      {item.claimInfo && (
+                        <div className="cell-sub">
+                          {item.claimInfo.status} · {item.claimInfo.returnType} {item.claimInfo.returnPeriod}
+                        </div>
+                      )}
                     </td>
                     <td>
                       <strong>{item.supplierName || item.supplierGstin}</strong>

@@ -509,6 +509,7 @@ app.MapGet("/api/businesses/{businessId:int}/reconciliation", async (
     string? financialYear,
     string? period,
     decimal? tolerance,
+    bool? includeLocked,
     AppDbContext db) =>
 {
     if (!await db.Businesses.AnyAsync(b => b.Id == businessId))
@@ -533,8 +534,23 @@ app.MapGet("/api/businesses/{businessId:int}/reconciliation", async (
         g2bQuery = g2bQuery.Where(g => g.Gstr2bPeriod == per);
     }
 
+    var showLocked = includeLocked ?? false;
     var prList = await prQuery.ToListAsync();
     var g2bList = await g2bQuery.ToListAsync();
+
+    var lockedReturnItems = await db.GstReturnItems
+        .Where(i => i.BusinessId == businessId && (i.GstReturn!.Status == "Locked" || i.GstReturn.Status == "Filed"))
+        .Select(i => new { i.PurchaseRegisterId, i.Gstr2bEntryId, i.GstReturn!.Status, i.GstReturn.ReturnPeriod, i.GstReturn.ReturnType })
+        .ToListAsync();
+
+    var lockedByPrId = new Dictionary<int, object>();
+    var lockedBy2bId = new Dictionary<int, object>();
+    foreach (var li in lockedReturnItems)
+    {
+        var info = new { status = li.Status, returnPeriod = li.ReturnPeriod, returnType = li.ReturnType };
+        lockedByPrId[li.PurchaseRegisterId] = info;
+        lockedBy2bId[li.Gstr2bEntryId] = info;
+    }
 
     var prMap = new Dictionary<string, PurchaseRegister>(StringComparer.OrdinalIgnoreCase);
     foreach (var pr in prList)
@@ -554,13 +570,26 @@ app.MapGet("/api/businesses/{businessId:int}/reconciliation", async (
     allKeys.UnionWith(g2bMap.Keys);
 
     var items = new List<object>();
-    int matched = 0, mismatched = 0, missingInGstr2b = 0, missingInPurchaseRegister = 0;
+    int matched = 0, mismatched = 0, missingInGstr2b = 0, missingInPurchaseRegister = 0, lockedCount = 0;
     decimal prTotalTaxable = 0m, gstr2bTotalTaxable = 0m, prTotalTax = 0m, gstr2bTotalTax = 0m;
 
     foreach (var key in allKeys)
     {
         prMap.TryGetValue(key, out var pr);
         g2bMap.TryGetValue(key, out var g2b);
+
+        object? claimInfo = null;
+        if (pr is not null && lockedByPrId.TryGetValue(pr.Id, out var prLock))
+            claimInfo = prLock;
+        else if (g2b is not null && lockedBy2bId.TryGetValue(g2b.Id, out var g2bLock))
+            claimInfo = g2bLock;
+
+        if (claimInfo is not null)
+        {
+            lockedCount++;
+            if (!showLocked)
+                continue;
+        }
 
         var prTax = pr is not null ? pr.Igst + pr.Cgst + pr.Sgst : 0m;
         var g2bTax = g2b is not null ? g2b.Igst + g2b.Cgst + g2b.Sgst : 0m;
@@ -640,11 +669,12 @@ app.MapGet("/api/businesses/{businessId:int}/reconciliation", async (
             prTotalTax = prTax,
             gstr2bTotalTax = g2bTax,
             taxDifference = prTax - g2bTax,
-            differences
+            differences,
+            claimInfo
         });
     }
 
-    var total = allKeys.Count;
+    var total = items.Count;
     var matchRate = total > 0 ? Math.Round((decimal)matched * 100m / total, 1) : 0m;
 
     return Results.Ok(new
@@ -657,6 +687,7 @@ app.MapGet("/api/businesses/{businessId:int}/reconciliation", async (
             mismatched,
             missingInGstr2b,
             missingInPurchaseRegister,
+            lockedCount,
             matchRate,
             prTotalTaxable,
             gstr2bTotalTaxable,

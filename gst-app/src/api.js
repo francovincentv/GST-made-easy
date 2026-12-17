@@ -260,7 +260,7 @@ export async function bulkUploadGstr2b(businessId, entries) {
 
 export async function fetchReconciliation(
   businessId,
-  { financialYear = '', period = '', tolerance = 1 } = {}
+  { financialYear = '', period = '', tolerance = 1, includeLocked = false } = {}
 ) {
   const params = new URLSearchParams();
   if (financialYear) params.set('financialYear', financialYear);
@@ -268,6 +268,7 @@ export async function fetchReconciliation(
   if (tolerance !== '' && tolerance !== null && tolerance !== undefined) {
     params.set('tolerance', String(tolerance));
   }
+  if (includeLocked) params.set('includeLocked', 'true');
   const qs = params.toString() ? `?${params.toString()}` : '';
 
   const response = await fetch(`${API_BASE}/businesses/${businessId}/reconciliation${qs}`);
