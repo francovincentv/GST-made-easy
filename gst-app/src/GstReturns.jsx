@@ -182,6 +182,74 @@ function GstReturns({ selectedBusiness }) {
     }
   }
 
+  function handleDownloadGstnJson() {
+    if (!activeReturn) return
+    const [yyyy, mm] = String(activeReturn.returnPeriod || '').split('-')
+    const retPeriod = mm && yyyy ? `${mm}${yyyy}` : activeReturn.returnPeriod
+    const gstin = (selectedBusiness?.gstin || '').trim().toUpperCase()
+    const round2 = v => Math.round((Number(v) || 0) * 100) / 100
+
+    const payload = {
+      gstin,
+      ret_period: retPeriod,
+      sup_details: {
+        osup_det: {
+          txval: round2(activeReturn.outwardTaxableValue),
+          iamt: round2(activeReturn.outwardIgst),
+          camt: round2(activeReturn.outwardCgst),
+          samt: round2(activeReturn.outwardSgst),
+          csamt: 0,
+        },
+        osup_zero: { txval: 0, iamt: 0, csamt: 0 },
+        osup_nil_exmp: { txval: 0 },
+        isup_rev: { txval: 0, iamt: 0, camt: 0, samt: 0, csamt: 0 },
+        osup_nongst: { txval: 0 },
+      },
+      itc_elg: {
+        itc_avl: [
+          { ty: 'IMPG', iamt: 0, camt: 0, samt: 0, csamt: 0 },
+          { ty: 'IMPS', iamt: 0, camt: 0, samt: 0, csamt: 0 },
+          { ty: 'ISRC', iamt: 0, camt: 0, samt: 0, csamt: 0 },
+          { ty: 'ISD', iamt: 0, camt: 0, samt: 0, csamt: 0 },
+          {
+            ty: 'OTH',
+            iamt: round2(activeReturn.eligibleIgst),
+            camt: round2(activeReturn.eligibleCgst),
+            samt: round2(activeReturn.eligibleSgst),
+            csamt: 0,
+          },
+        ],
+        itc_rev: [
+          { ty: 'RUL', iamt: 0, camt: 0, samt: 0, csamt: 0 },
+          { ty: 'OTH', iamt: 0, camt: 0, samt: 0, csamt: 0 },
+        ],
+        itc_net: {
+          iamt: round2(activeReturn.eligibleIgst),
+          camt: round2(activeReturn.eligibleCgst),
+          samt: round2(activeReturn.eligibleSgst),
+          csamt: 0,
+        },
+        itc_inelg: [
+          { ty: 'RUL', iamt: 0, camt: 0, samt: 0, csamt: 0 },
+          { ty: 'OTH', iamt: 0, camt: 0, samt: 0, csamt: 0 },
+        ],
+      },
+    }
+
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `GSTR3B_${gstin || 'BUSINESS'}_${retPeriod}.json`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+    setMessage(`Downloaded GSTN GSTR-3B JSON (${a.download}) for Prepare Offline upload.`)
+  }
+
   function handleExportExcel() {
     if (!activeReturn) return
     const summaryRows = [
@@ -331,6 +399,13 @@ function GstReturns({ selectedBusiness }) {
               </div>
 
               <div className="purchase-actions">
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={handleDownloadGstnJson}
+                >
+                  ↓ Download GSTN JSON
+                </button>
                 <button
                   type="button"
                   className="secondary-btn"
