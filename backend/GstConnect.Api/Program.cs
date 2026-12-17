@@ -480,4 +480,169 @@ app.MapPost("/api/businesses/{businessId:int}/gstr2b/bulk", async (
     });
 });
 
+
+app.MapGet("/api/businesses/{businessId:int}/reconciliation", async (
+    int businessId,
+    string? financialYear,
+    string? period,
+    decimal? tolerance,
+    AppDbContext db) =>
+{
+    if (!await db.Businesses.AnyAsync(b => b.Id == businessId))
+        return Results.NotFound($"Business {businessId} not found.");
+
+    var tol = tolerance.HasValue && tolerance.Value >= 0 ? tolerance.Value : 1.00m;
+
+    var prQuery = db.PurchaseRegisters.Where(p => p.BusinessId == businessId);
+    var g2bQuery = db.Gstr2bEntries.Where(g => g.BusinessId == businessId);
+
+    if (!string.IsNullOrWhiteSpace(financialYear))
+    {
+        var fy = financialYear.Trim();
+        prQuery = prQuery.Where(p => p.FinancialYear == fy);
+        g2bQuery = g2bQuery.Where(g => g.FinancialYear == fy);
+    }
+
+    if (!string.IsNullOrWhiteSpace(period))
+    {
+        var per = period.Trim();
+        prQuery = prQuery.Where(p => p.PurchaseRegisterPeriod == per);
+        g2bQuery = g2bQuery.Where(g => g.Gstr2bPeriod == per);
+    }
+
+    var prList = await prQuery.ToListAsync();
+    var g2bList = await g2bQuery.ToListAsync();
+
+    var prMap = new Dictionary<string, PurchaseRegister>(StringComparer.OrdinalIgnoreCase);
+    foreach (var pr in prList)
+    {
+        var key = $"{pr.SupplierGstin}|{pr.InvoiceNumber}|{pr.FinancialYear}";
+        prMap[key] = pr;
+    }
+
+    var g2bMap = new Dictionary<string, Gstr2bEntry>(StringComparer.OrdinalIgnoreCase);
+    foreach (var g in g2bList)
+    {
+        var key = $"{g.SupplierGstin}|{g.InvoiceNumber}|{g.FinancialYear}";
+        g2bMap[key] = g;
+    }
+
+    var allKeys = new HashSet<string>(prMap.Keys, StringComparer.OrdinalIgnoreCase);
+    allKeys.UnionWith(g2bMap.Keys);
+
+    var items = new List<object>();
+    int matched = 0, mismatched = 0, missingInGstr2b = 0, missingInPurchaseRegister = 0;
+    decimal prTotalTaxable = 0m, gstr2bTotalTaxable = 0m, prTotalTax = 0m, gstr2bTotalTax = 0m;
+
+    foreach (var key in allKeys)
+    {
+        prMap.TryGetValue(key, out var pr);
+        g2bMap.TryGetValue(key, out var g2b);
+
+        var prTax = pr is not null ? pr.Igst + pr.Cgst + pr.Sgst : 0m;
+        var g2bTax = g2b is not null ? g2b.Igst + g2b.Cgst + g2b.Sgst : 0m;
+
+        if (pr is not null)
+        {
+            prTotalTaxable += pr.TaxableValue;
+            prTotalTax += prTax;
+        }
+        if (g2b is not null)
+        {
+            gstr2bTotalTaxable += g2b.TaxableValue;
+            gstr2bTotalTax += g2bTax;
+        }
+
+        string status;
+        var differences = new List<string>();
+
+        if (pr is not null && g2b is not null)
+        {
+            if (Math.Abs(pr.TaxableValue - g2b.TaxableValue) > tol)
+                differences.Add($"Taxable diff: {pr.TaxableValue - g2b.TaxableValue:+0.00;-0.00;0.00}");
+            if (Math.Abs(pr.Igst - g2b.Igst) > tol)
+                differences.Add($"IGST diff: {pr.Igst - g2b.Igst:+0.00;-0.00;0.00}");
+            if (Math.Abs(pr.Cgst - g2b.Cgst) > tol)
+                differences.Add($"CGST diff: {pr.Cgst - g2b.Cgst:+0.00;-0.00;0.00}");
+            if (Math.Abs(pr.Sgst - g2b.Sgst) > tol)
+                differences.Add($"SGST diff: {pr.Sgst - g2b.Sgst:+0.00;-0.00;0.00}");
+            if (pr.InvoiceDate != g2b.InvoiceDate)
+                differences.Add($"Date diff ({pr.InvoiceDate:yyyy-MM-dd} vs {g2b.InvoiceDate:yyyy-MM-dd})");
+
+            if (differences.Count == 0)
+            {
+                status = "Matched";
+                matched++;
+            }
+            else
+            {
+                status = "Mismatched";
+                mismatched++;
+            }
+        }
+        else if (pr is not null)
+        {
+            status = "Missing in GSTR-2B";
+            differences.Add("Not reported in GSTR-2B");
+            missingInGstr2b++;
+        }
+        else
+        {
+            status = "Missing in Purchase Register";
+            differences.Add("Not booked in Purchase Register");
+            missingInPurchaseRegister++;
+        }
+
+        items.Add(new
+        {
+            key,
+            status,
+            supplierName = pr?.SupplierName ?? g2b?.SupplierName ?? "",
+            supplierGstin = pr?.SupplierGstin ?? g2b?.SupplierGstin ?? "",
+            invoiceNumber = pr?.InvoiceNumber ?? g2b?.InvoiceNumber ?? "",
+            financialYear = pr?.FinancialYear ?? g2b?.FinancialYear ?? "",
+            prInvoiceDate = pr?.InvoiceDate,
+            gstr2bInvoiceDate = g2b?.InvoiceDate,
+            purchaseRegisterPeriod = pr?.PurchaseRegisterPeriod,
+            gstr2bPeriod = g2b?.Gstr2bPeriod ?? pr?.Gstr2bPeriod,
+            itcAvailability = g2b?.ItcAvailability,
+            prTaxableValue = pr?.TaxableValue ?? 0m,
+            gstr2bTaxableValue = g2b?.TaxableValue ?? 0m,
+            prIgst = pr?.Igst ?? 0m,
+            gstr2bIgst = g2b?.Igst ?? 0m,
+            prCgst = pr?.Cgst ?? 0m,
+            gstr2bCgst = g2b?.Cgst ?? 0m,
+            prSgst = pr?.Sgst ?? 0m,
+            gstr2bSgst = g2b?.Sgst ?? 0m,
+            prTotalTax = prTax,
+            gstr2bTotalTax = g2bTax,
+            taxDifference = prTax - g2bTax,
+            differences
+        });
+    }
+
+    var total = allKeys.Count;
+    var matchRate = total > 0 ? Math.Round((decimal)matched * 100m / total, 1) : 0m;
+
+    return Results.Ok(new
+    {
+        tolerance = tol,
+        summary = new
+        {
+            total,
+            matched,
+            mismatched,
+            missingInGstr2b,
+            missingInPurchaseRegister,
+            matchRate,
+            prTotalTaxable,
+            gstr2bTotalTaxable,
+            prTotalTax,
+            gstr2bTotalTax,
+            taxDifference = prTotalTax - gstr2bTotalTax
+        },
+        items
+    });
+});
+
 app.Run();

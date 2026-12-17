@@ -1201,3 +1201,110 @@ button, select {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+.recon-totals-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.recon-totals-bar small {
+  display: block;
+  font-size: 10px;
+  color: #8793a3;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+}
+
+.recon-totals-bar strong {
+  font-size: 18px;
+  color: #16334a;
+}
+
+.diff-alert {
+  color: #b42318 !important;
+  font-weight: 600;
+}
+
+.diff-ok {
+  color: #147c58 !important;
+}
+
+.recon-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.recon-tab {
+  background: #f5f7fa;
+  border: 1px solid #dfe5ec;
+  color: #46556a;
+  padding: 7px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.recon-tab span {
+  background: white;
+  border-radius: 10px;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.recon-tab.active {
+  background: #168e80;
+  border-color: #168e80;
+  color: white;
+}
+
+.recon-tab.active span {
+  background: rgba(255, 255, 255, 0.2);
+  color: white;
+}
+
+.recon-badge {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.recon-badge.matched {
+  background: #d9f6e8;
+  color: #147c58;
+}
+
+.recon-badge.mismatched {
+  background: #fff0df;
+  color: #b5651d;
+}
+
+.recon-badge.missing-2b {
+  background: #fdecec;
+  color: #b42318;
+}
+
+.recon-badge.missing-pr {
+  background: #f1eaff;
+  color: #6b3fa0;
+}
+
+.cell-sub {
+  font-size: 11px;
+  color: #8290a1;
+  margin-top: 2px;
+}
+
+@media (max-width: 700px) {
+  .recon-totals-bar {
+    grid-template-columns: 1fr;
+  }
+}

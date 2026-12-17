@@ -257,3 +257,22 @@ export async function bulkUploadGstr2b(businessId, entries) {
 
   return response.json();
 }
+
+export async function fetchReconciliation(
+  businessId,
+  { financialYear = '', period = '', tolerance = 1 } = {}
+) {
+  const params = new URLSearchParams();
+  if (financialYear) params.set('financialYear', financialYear);
+  if (period) params.set('period', period);
+  if (tolerance !== '' && tolerance !== null && tolerance !== undefined) {
+    params.set('tolerance', String(tolerance));
+  }
+  const qs = params.toString() ? `?${params.toString()}` : '';
+
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/reconciliation${qs}`);
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to run GST reconciliation.'));
+  }
+  return response.json();
+}

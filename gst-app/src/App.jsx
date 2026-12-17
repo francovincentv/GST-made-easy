@@ -2,6 +2,7 @@ import { useState } from 'react'
 import './App.css'
 import BusinessAccounts from './BusinessAccounts'
 import HomePage from './HomePage'
+import GstReconciliation from './GstReconciliation'
 import Gstr2b from './Gstr2b'
 import PurchaseInvoices from './PurchaseInvoices'
 
@@ -140,6 +141,8 @@ function App() {
             <PurchaseInvoices selectedBusiness={selectedBusiness} />
           ) : activePage === 'GSTR 2B' ? (
             <Gstr2b selectedBusiness={selectedBusiness} />
+          ) : activePage === 'GST Reconciliation' ? (
+            <GstReconciliation selectedBusiness={selectedBusiness} />
           ) : activePage === 'Dashboard' ? (
             <>
               <div className="welcome">
