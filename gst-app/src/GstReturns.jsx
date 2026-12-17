@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import * as XLSX from 'xlsx'
 import {
   deleteGstReturn,
+  fetchGstr1Json,
   fetchGstReturnDetail,
   fetchGstReturns,
   generateGstReturn,
@@ -250,6 +251,37 @@ function GstReturns({ selectedBusiness }) {
     setMessage(`Downloaded GSTN GSTR-3B JSON (${a.download}) for Prepare Offline upload.`)
   }
 
+  async function handleDownloadGstr1Json() {
+    if (!activeReturn || !selectedBusiness?.id) return
+    setError('')
+    setMessage('')
+    try {
+      const payload = await fetchGstr1Json(selectedBusiness.id, {
+        returnId: activeReturn.id,
+      })
+      const gstin = (payload.gstin || selectedBusiness.gstin || 'BUSINESS').toUpperCase()
+      const fp = payload.fp || activeReturn.returnPeriod.replace('-', '')
+      const filename = `GSTR1_${gstin}_${fp}.json`
+      const blob = new Blob([JSON.stringify(payload, null, 2)], {
+        type: 'application/json',
+      })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      URL.revokeObjectURL(url)
+      const b2bCount = (payload.b2b || []).reduce((sum, g) => sum + (g.inv?.length || 0), 0)
+      const b2clCount = (payload.b2cl || []).reduce((sum, g) => sum + (g.inv?.length || 0), 0)
+      const b2csCount = (payload.b2cs || []).length
+      setMessage(`Downloaded GSTN GSTR-1 JSON (${filename}) — ${b2bCount} B2B, ${b2clCount} B2CL, ${b2csCount} B2CS summary row${b2csCount === 1 ? '' : 's'}.`)
+    } catch (err) {
+      setError(err.message || 'Failed to generate GSTR-1 JSON.')
+    }
+  }
+
   function handleExportExcel() {
     if (!activeReturn) return
     const summaryRows = [
@@ -417,9 +449,16 @@ function GstReturns({ selectedBusiness }) {
                 <button
                   type="button"
                   className="secondary-btn"
+                  onClick={handleDownloadGstr1Json}
+                >
+                  ↓ GSTR-1 JSON
+                </button>
+                <button
+                  type="button"
+                  className="secondary-btn"
                   onClick={handleDownloadGstnJson}
                 >
-                  ↓ Download GSTN JSON
+                  ↓ GSTR-3B JSON
                 </button>
                 <button
                   type="button"

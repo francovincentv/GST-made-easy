@@ -400,3 +400,17 @@ export async function bulkUploadSalesInvoices(businessId, entries) {
   }
   return response.json();
 }
+
+export async function fetchGstr1Json(businessId, { returnId = null, period = '', financialYear = '' } = {}) {
+  const params = new URLSearchParams();
+  if (returnId) params.set('returnId', String(returnId));
+  if (period) params.set('period', period);
+  if (financialYear) params.set('financialYear', financialYear);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/gstr1/json${qs}`);
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to generate GSTR-1 JSON.'));
+  }
+  return response.json();
+}

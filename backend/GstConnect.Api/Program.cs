@@ -1241,6 +1241,279 @@ app.MapPost("/api/businesses/{businessId:int}/sales-invoices/bulk", async (
     });
 });
 
+app.MapGet("/api/businesses/{businessId:int}/gstr1/json", async (
+    int businessId,
+    int? returnId,
+    string? period,
+    string? financialYear,
+    AppDbContext db) =>
+{
+    var business = await db.Businesses.FirstOrDefaultAsync(b => b.Id == businessId);
+    if (business is null)
+        return Results.NotFound($"Business {businessId} not found.");
+
+    List<SalesInvoice> invoices;
+    string effectivePeriod;
+
+    if (returnId.HasValue)
+    {
+        var ret = await db.GstReturns
+            .Include(r => r.SalesItems)
+            .FirstOrDefaultAsync(r => r.BusinessId == businessId && r.Id == returnId.Value);
+
+        if (ret is null)
+            return Results.NotFound("GST Return not found.");
+
+        effectivePeriod = ret.ReturnPeriod;
+        var salesIds = ret.SalesItems.Select(s => s.SalesInvoiceId).ToList();
+        invoices = await db.SalesInvoices
+            .Where(s => s.BusinessId == businessId && salesIds.Contains(s.Id))
+            .OrderBy(s => s.InvoiceDate)
+            .ThenBy(s => s.InvoiceNumber)
+            .ToListAsync();
+    }
+    else
+    {
+        var query = db.SalesInvoices.Where(s => s.BusinessId == businessId);
+        if (!string.IsNullOrWhiteSpace(period))
+            query = query.Where(s => s.InvoicePeriod == period.Trim());
+        if (!string.IsNullOrWhiteSpace(financialYear))
+            query = query.Where(s => s.FinancialYear == financialYear.Trim());
+
+        invoices = await query
+            .OrderBy(s => s.InvoiceDate)
+            .ThenBy(s => s.InvoiceNumber)
+            .ToListAsync();
+
+        effectivePeriod = !string.IsNullOrWhiteSpace(period)
+            ? period.Trim()
+            : invoices.Select(i => i.InvoicePeriod).OrderByDescending(p => p).FirstOrDefault()
+              ?? DateTime.UtcNow.ToString("yyyy-MM");
+    }
+
+    if (invoices.Count == 0)
+        return Results.BadRequest("No sales invoices found to export for GSTR-1.");
+
+    var fpParts = effectivePeriod.Split('-');
+    var fp = fpParts.Length == 2 ? $"{fpParts[1]}{fpParts[0]}" : DateTime.UtcNow.ToString("MMyyyy");
+    var supplierStateCode = business.GSTIN.Length >= 2 ? business.GSTIN[..2] : "29";
+
+    static decimal Round2(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+
+    static decimal InferGstRate(decimal taxable, decimal igst, decimal cgst, decimal sgst)
+    {
+        if (taxable <= 0m) return 0m;
+        var raw = (igst + cgst + sgst) / taxable * 100m;
+        decimal[] slabs = [0m, 0.1m, 0.25m, 1m, 1.5m, 3m, 5m, 6m, 7.5m, 12m, 18m, 28m];
+        foreach (var slab in slabs)
+        {
+            if (Math.Abs(raw - slab) <= 0.25m)
+                return slab;
+        }
+        return Round2(raw);
+    }
+
+    var stateNameToCode = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Jammu and Kashmir"] = "01", ["Himachal Pradesh"] = "02", ["Punjab"] = "03",
+        ["Chandigarh"] = "04", ["Uttarakhand"] = "05", ["Haryana"] = "06", ["Delhi"] = "07",
+        ["Rajasthan"] = "08", ["Uttar Pradesh"] = "09", ["Bihar"] = "10", ["Sikkim"] = "11",
+        ["Arunachal Pradesh"] = "12", ["Nagaland"] = "13", ["Manipur"] = "14", ["Mizoram"] = "15",
+        ["Tripura"] = "16", ["Meghalaya"] = "17", ["Assam"] = "18", ["West Bengal"] = "19",
+        ["Jharkhand"] = "20", ["Odisha"] = "21", ["Chhattisgarh"] = "22", ["Madhya Pradesh"] = "23",
+        ["Gujarat"] = "24", ["Dadra and Nagar Haveli and Daman and Diu"] = "26",
+        ["Maharashtra"] = "27", ["Karnataka"] = "29", ["Goa"] = "30", ["Lakshadweep"] = "31",
+        ["Kerala"] = "32", ["Tamil Nadu"] = "33", ["Puducherry"] = "34",
+        ["Andaman and Nicobar Islands"] = "35", ["Telangana"] = "36",
+        ["Andhra Pradesh"] = "37", ["Ladakh"] = "38"
+    };
+
+    string ResolvePos(string? placeOfSupply, string? customerGstin)
+    {
+        if (!string.IsNullOrWhiteSpace(placeOfSupply))
+        {
+            var trimmed = placeOfSupply.Trim();
+            if (trimmed.Length >= 2 && char.IsDigit(trimmed[0]) && char.IsDigit(trimmed[1]))
+                return trimmed[..2];
+            if (stateNameToCode.TryGetValue(trimmed, out var code))
+                return code;
+        }
+        if (!string.IsNullOrWhiteSpace(customerGstin) && customerGstin.Length >= 2)
+            return customerGstin[..2];
+        return supplierStateCode;
+    }
+
+    var b2bList = new List<object>();
+    var b2clBuckets = new Dictionary<string, List<object>>(StringComparer.OrdinalIgnoreCase);
+    var b2csBuckets = new Dictionary<string, (string SplyTy, string Pos, decimal Rate, decimal Txval, decimal Iamt, decimal Camt, decimal Samt)>(StringComparer.OrdinalIgnoreCase);
+
+    var b2bGroups = invoices
+        .Where(s => !string.IsNullOrWhiteSpace(s.CustomerGstin))
+        .GroupBy(s => s.CustomerGstin!.Trim().ToUpperInvariant())
+        .OrderBy(g => g.Key);
+
+    foreach (var group in b2bGroups)
+    {
+        var invList = new List<object>();
+        foreach (var inv in group)
+        {
+            var pos = ResolvePos(inv.PlaceOfSupply, inv.CustomerGstin);
+            var rate = InferGstRate(inv.TaxableValue, inv.Igst, inv.Cgst, inv.Sgst);
+            var isInter = inv.Igst > 0m || (inv.Cgst == 0m && inv.Sgst == 0m && pos != supplierStateCode);
+
+            var itmDet = new Dictionary<string, object>
+            {
+                ["txval"] = Round2(inv.TaxableValue),
+                ["rt"] = rate,
+            };
+            if (isInter)
+            {
+                itmDet["iamt"] = Round2(inv.Igst);
+            }
+            else
+            {
+                itmDet["camt"] = Round2(inv.Cgst);
+                itmDet["samt"] = Round2(inv.Sgst);
+            }
+            itmDet["csamt"] = 0m;
+
+            var totalVal = Round2(inv.TaxableValue + inv.Igst + inv.Cgst + inv.Sgst);
+            invList.Add(new Dictionary<string, object>
+            {
+                ["inum"] = inv.InvoiceNumber,
+                ["idt"] = inv.InvoiceDate.ToString("dd-MM-yyyy"),
+                ["val"] = totalVal,
+                ["pos"] = pos,
+                ["rchrg"] = "N",
+                ["inv_typ"] = "R",
+                ["itms"] = new[]
+                {
+                    new Dictionary<string, object>
+                    {
+                        ["num"] = 1,
+                        ["itm_det"] = itmDet
+                    }
+                }
+            });
+        }
+
+        b2bList.Add(new Dictionary<string, object>
+        {
+            ["ctin"] = group.Key,
+            ["inv"] = invList
+        });
+    }
+
+    foreach (var inv in invoices.Where(s => string.IsNullOrWhiteSpace(s.CustomerGstin)))
+    {
+        var pos = ResolvePos(inv.PlaceOfSupply, null);
+        var rate = InferGstRate(inv.TaxableValue, inv.Igst, inv.Cgst, inv.Sgst);
+        var isInter = inv.Igst > 0m || (inv.Cgst == 0m && inv.Sgst == 0m && pos != supplierStateCode);
+        var totalVal = Round2(inv.TaxableValue + inv.Igst + inv.Cgst + inv.Sgst);
+
+        if (isInter && totalVal > 250000m)
+        {
+            if (!b2clBuckets.TryGetValue(pos, out var list))
+            {
+                list = new List<object>();
+                b2clBuckets[pos] = list;
+            }
+            list.Add(new Dictionary<string, object>
+            {
+                ["inum"] = inv.InvoiceNumber,
+                ["idt"] = inv.InvoiceDate.ToString("dd-MM-yyyy"),
+                ["val"] = totalVal,
+                ["itms"] = new[]
+                {
+                    new Dictionary<string, object>
+                    {
+                        ["num"] = 1,
+                        ["itm_det"] = new Dictionary<string, object>
+                        {
+                            ["txval"] = Round2(inv.TaxableValue),
+                            ["rt"] = rate,
+                            ["iamt"] = Round2(inv.Igst),
+                            ["csamt"] = 0m
+                        }
+                    }
+                }
+            });
+        }
+        else
+        {
+            var splyTy = isInter ? "INTER" : "INTRA";
+            var key = $"{splyTy}|{pos}|{rate:0.##}";
+            if (b2csBuckets.TryGetValue(key, out var cur))
+            {
+                b2csBuckets[key] = (
+                    cur.SplyTy,
+                    cur.Pos,
+                    cur.Rate,
+                    cur.Txval + inv.TaxableValue,
+                    cur.Iamt + inv.Igst,
+                    cur.Camt + inv.Cgst,
+                    cur.Samt + inv.Sgst
+                );
+            }
+            else
+            {
+                b2csBuckets[key] = (splyTy, pos, rate, inv.TaxableValue, inv.Igst, inv.Cgst, inv.Sgst);
+            }
+        }
+    }
+
+    var b2clList = b2clBuckets
+        .OrderBy(kv => kv.Key)
+        .Select(kv => new Dictionary<string, object>
+        {
+            ["pos"] = kv.Key,
+            ["inv"] = kv.Value
+        })
+        .ToList();
+
+    var b2csList = b2csBuckets.Values
+        .OrderBy(v => v.Pos)
+        .ThenBy(v => v.SplyTy)
+        .ThenBy(v => v.Rate)
+        .Select(v =>
+        {
+            var row = new Dictionary<string, object>
+            {
+                ["sply_ty"] = v.SplyTy,
+                ["pos"] = v.Pos,
+                ["typ"] = "OE",
+                ["rt"] = v.Rate,
+                ["txval"] = Round2(v.Txval)
+            };
+            if (v.SplyTy == "INTER")
+            {
+                row["iamt"] = Round2(v.Iamt);
+            }
+            else
+            {
+                row["camt"] = Round2(v.Camt);
+                row["samt"] = Round2(v.Samt);
+            }
+            row["csamt"] = 0m;
+            return row;
+        })
+        .ToList();
+
+    var payload = new Dictionary<string, object>
+    {
+        ["gstin"] = business.GSTIN,
+        ["fp"] = fp,
+        ["version"] = "GST3.2.2",
+        ["hash"] = "hash"
+    };
+
+    if (b2bList.Count > 0) payload["b2b"] = b2bList;
+    if (b2clList.Count > 0) payload["b2cl"] = b2clList;
+    if (b2csList.Count > 0) payload["b2cs"] = b2csList;
+
+    return Results.Ok(payload);
+});
+
 app.Run();
 
 record GenerateGstReturnRequest(
