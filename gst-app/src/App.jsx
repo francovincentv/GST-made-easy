@@ -7,6 +7,7 @@ import GstReturns from './GstReturns'
 import Gstr2b from './Gstr2b'
 import HomePage from './HomePage'
 import PurchaseInvoices from './PurchaseInvoices'
+import SalesInvoices from './SalesInvoices'
 
 const SESSION_KEY = 'tandem_selected_business'
 
@@ -139,6 +140,8 @@ function App() {
               selectedBusiness={selectedBusiness}
               onSelectBusiness={handleSelectBusiness}
             />
+          ) : activePage === 'Sales Invoices' ? (
+            <SalesInvoices selectedBusiness={selectedBusiness} />
           ) : activePage === 'Purchase Invoices' ? (
             <PurchaseInvoices selectedBusiness={selectedBusiness} />
           ) : activePage === 'GSTR 2B' ? (

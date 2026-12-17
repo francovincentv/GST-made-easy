@@ -375,6 +375,77 @@ namespace GstConnect.Api.Migrations
 
                     b.ToTable("PurchaseRegisters");
                 });
+            modelBuilder.Entity("GstConnect.Api.Models.SalesInvoice", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BusinessId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Cgst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CustomerGstin")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("FinancialYear")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<decimal>("Igst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateOnly>("InvoiceDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("InvoiceNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("InvoicePeriod")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<string>("PlaceOfSupply")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("Sgst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("SupplyType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<decimal>("TaxableValue")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessId", "InvoicePeriod");
+
+                    b.HasIndex("BusinessId", "InvoiceNumber", "FinancialYear")
+                        .IsUnique();
+
+                    b.ToTable("SalesInvoices");
+                });
 
             modelBuilder.Entity("GstConnect.Api.Models.GstReturn", b =>
                 {
@@ -426,6 +497,18 @@ namespace GstConnect.Api.Migrations
                 });
 
             modelBuilder.Entity("GstConnect.Api.Models.PurchaseRegister", b =>
+                {
+                    b.HasOne("GstConnect.Api.Models.Business", "Business")
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Business");
+                });
+
+
+            modelBuilder.Entity("GstConnect.Api.Models.SalesInvoice", b =>
                 {
                     b.HasOne("GstConnect.Api.Models.Business", "Business")
                         .WithMany()

@@ -326,3 +326,77 @@ export async function deleteGstReturn(businessId, returnId) {
     throw new Error(await parseErrorMessage(response, 'Failed to delete draft return.'));
   }
 }
+
+function normalizeSalesInvoice(item) {
+  return {
+    id: item.id ?? item.Id,
+    businessId: item.businessId ?? item.BusinessId,
+    customerName: item.customerName ?? item.CustomerName ?? '',
+    customerGstin: item.customerGstin ?? item.CustomerGstin ?? '',
+    supplyType: item.supplyType ?? item.SupplyType ?? 'B2C',
+    invoiceNumber: item.invoiceNumber ?? item.InvoiceNumber ?? '',
+    invoiceDate: item.invoiceDate ?? item.InvoiceDate ?? '',
+    financialYear: item.financialYear ?? item.FinancialYear ?? '',
+    invoicePeriod: item.invoicePeriod ?? item.InvoicePeriod ?? '',
+    placeOfSupply: item.placeOfSupply ?? item.PlaceOfSupply ?? '',
+    taxableValue: Number(item.taxableValue ?? item.TaxableValue ?? 0),
+    igst: Number(item.igst ?? item.Igst ?? 0),
+    cgst: Number(item.cgst ?? item.Cgst ?? 0),
+    sgst: Number(item.sgst ?? item.Sgst ?? 0),
+    createdAt: item.createdAt ?? item.CreatedAt ?? null,
+  };
+}
+
+export async function fetchSalesInvoices(businessId, { period = '', financialYear = '' } = {}) {
+  const params = new URLSearchParams();
+  if (period) params.set('period', period);
+  if (financialYear) params.set('financialYear', financialYear);
+  const qs = params.toString() ? `?${params.toString()}` : '';
+
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/sales-invoices${qs}`);
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to load sales invoices.'));
+  }
+  const data = await response.json();
+  return Array.isArray(data) ? data.map(normalizeSalesInvoice) : [];
+}
+
+export async function createSalesInvoice(businessId, entry) {
+  const payload = {
+    customerName: entry.customerName.trim(),
+    customerGstin: entry.customerGstin?.trim().toUpperCase() || null,
+    invoiceNumber: entry.invoiceNumber.trim(),
+    invoiceDate: entry.invoiceDate,
+    financialYear: entry.financialYear?.trim() || '',
+    invoicePeriod: entry.invoicePeriod?.trim() || '',
+    placeOfSupply: entry.placeOfSupply?.trim() || null,
+    taxableValue: Number(entry.taxableValue) || 0,
+    igst: Number(entry.igst) || 0,
+    cgst: Number(entry.cgst) || 0,
+    sgst: Number(entry.sgst) || 0,
+  };
+
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/sales-invoices`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to save sales invoice.'));
+  }
+  const created = await response.json();
+  return normalizeSalesInvoice(created);
+}
+
+export async function bulkUploadSalesInvoices(businessId, entries) {
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/sales-invoices/bulk`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(entries),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to upload sales invoices file.'));
+  }
+  return response.json();
+}

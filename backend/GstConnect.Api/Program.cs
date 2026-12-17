@@ -898,10 +898,14 @@ app.MapPost("/api/businesses/{businessId:int}/gst-returns/generate", async (
     target.EligibleCgst = newItems.Sum(i => i.ClaimedCgst);
     target.EligibleSgst = newItems.Sum(i => i.ClaimedSgst);
 
-    if (req.OutwardTaxableValue.HasValue) target.OutwardTaxableValue = req.OutwardTaxableValue.Value;
-    if (req.OutwardIgst.HasValue) target.OutwardIgst = req.OutwardIgst.Value;
-    if (req.OutwardCgst.HasValue) target.OutwardCgst = req.OutwardCgst.Value;
-    if (req.OutwardSgst.HasValue) target.OutwardSgst = req.OutwardSgst.Value;
+    var periodSales = await db.SalesInvoices
+        .Where(s => s.BusinessId == businessId && s.InvoicePeriod == period)
+        .ToListAsync();
+
+    target.OutwardTaxableValue = req.OutwardTaxableValue ?? periodSales.Sum(s => s.TaxableValue);
+    target.OutwardIgst = req.OutwardIgst ?? periodSales.Sum(s => s.Igst);
+    target.OutwardCgst = req.OutwardCgst ?? periodSales.Sum(s => s.Cgst);
+    target.OutwardSgst = req.OutwardSgst ?? periodSales.Sum(s => s.Sgst);
 
     RecalculateNetPayable(target);
     await db.SaveChangesAsync();
@@ -986,6 +990,214 @@ app.MapDelete("/api/businesses/{businessId:int}/gst-returns/{returnId:int}", asy
     db.GstReturns.Remove(ret);
     await db.SaveChangesAsync();
     return Results.NoContent();
+});
+
+
+app.MapGet("/api/businesses/{businessId:int}/sales-invoices", async (
+    int businessId,
+    string? period,
+    string? financialYear,
+    AppDbContext db) =>
+{
+    var query = db.SalesInvoices
+        .Where(s => s.BusinessId == businessId);
+
+    if (!string.IsNullOrWhiteSpace(period))
+        query = query.Where(s => s.InvoicePeriod == period.Trim());
+
+    if (!string.IsNullOrWhiteSpace(financialYear))
+        query = query.Where(s => s.FinancialYear == financialYear.Trim());
+
+    var entries = await query
+        .OrderByDescending(s => s.InvoiceDate)
+        .ThenBy(s => s.InvoiceNumber)
+        .ToListAsync();
+
+    return Results.Ok(entries);
+});
+
+app.MapPost("/api/businesses/{businessId:int}/sales-invoices", async (
+    int businessId,
+    SalesInvoice entry,
+    AppDbContext db) =>
+{
+    if (!await db.Businesses.AnyAsync(b => b.Id == businessId))
+        return Results.NotFound($"Business {businessId} not found.");
+
+    entry.BusinessId = businessId;
+    entry.CustomerName = (entry.CustomerName ?? string.Empty).Trim();
+    entry.CustomerGstin = string.IsNullOrWhiteSpace(entry.CustomerGstin)
+        ? null
+        : entry.CustomerGstin.Trim().ToUpperInvariant();
+    entry.InvoiceNumber = (entry.InvoiceNumber ?? string.Empty).Trim();
+    entry.PlaceOfSupply = string.IsNullOrWhiteSpace(entry.PlaceOfSupply)
+        ? null
+        : entry.PlaceOfSupply.Trim();
+
+    if (string.IsNullOrWhiteSpace(entry.CustomerName))
+        return Results.BadRequest("Customer name is required.");
+
+    if (entry.CustomerGstin is not null && entry.CustomerGstin.Length != 15)
+        return Results.BadRequest("Customer GSTIN must contain exactly 15 characters when provided.");
+
+    if (string.IsNullOrWhiteSpace(entry.InvoiceNumber))
+        return Results.BadRequest("Invoice number is required.");
+
+    if (entry.InvoiceDate == default)
+        return Results.BadRequest("Invoice date is required.");
+
+    entry.SupplyType = entry.CustomerGstin is not null ? "B2B" : "B2C";
+
+    if (string.IsNullOrWhiteSpace(entry.InvoicePeriod))
+        entry.InvoicePeriod = entry.InvoiceDate.ToString("yyyy-MM");
+
+    if (string.IsNullOrWhiteSpace(entry.FinancialYear))
+    {
+        var startYear = entry.InvoiceDate.Month >= 4
+            ? entry.InvoiceDate.Year
+            : entry.InvoiceDate.Year - 1;
+        entry.FinancialYear = $"{startYear}-{(startYear + 1) % 100:D2}";
+    }
+
+    var exists = await db.SalesInvoices.AnyAsync(s =>
+        s.BusinessId == entry.BusinessId &&
+        s.InvoiceNumber == entry.InvoiceNumber &&
+        s.FinancialYear == entry.FinancialYear);
+
+    if (exists)
+        return Results.Conflict("This sales invoice number already exists for the financial year.");
+
+    db.SalesInvoices.Add(entry);
+    await db.SaveChangesAsync();
+
+    return Results.Created(
+        $"/api/businesses/{businessId}/sales-invoices/{entry.Id}",
+        entry
+    );
+});
+
+app.MapPost("/api/businesses/{businessId:int}/sales-invoices/bulk", async (
+    int businessId,
+    List<SalesInvoice> entries,
+    AppDbContext db) =>
+{
+    if (!await db.Businesses.AnyAsync(b => b.Id == businessId))
+        return Results.NotFound($"Business {businessId} not found.");
+
+    if (entries is null || entries.Count == 0)
+        return Results.BadRequest("No sales invoices were provided.");
+
+    var existingList = await db.SalesInvoices
+        .Where(s => s.BusinessId == businessId)
+        .ToListAsync();
+
+    var existingByKey = new Dictionary<string, SalesInvoice>(StringComparer.OrdinalIgnoreCase);
+    foreach (var row in existingList)
+        existingByKey[$"{row.InvoiceNumber}|{row.FinancialYear}"] = row;
+
+    var insertedByKey = new Dictionary<string, SalesInvoice>(StringComparer.OrdinalIgnoreCase);
+    var updatedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    var errors = new List<object>();
+
+    for (var i = 0; i < entries.Count; i++)
+    {
+        var rowNumber = i + 2;
+        var entry = entries[i];
+
+        entry.Id = 0;
+        entry.BusinessId = businessId;
+        entry.CustomerName = (entry.CustomerName ?? string.Empty).Trim();
+        entry.CustomerGstin = string.IsNullOrWhiteSpace(entry.CustomerGstin)
+            ? null
+            : entry.CustomerGstin.Trim().ToUpperInvariant();
+        entry.InvoiceNumber = (entry.InvoiceNumber ?? string.Empty).Trim();
+        entry.PlaceOfSupply = string.IsNullOrWhiteSpace(entry.PlaceOfSupply)
+            ? null
+            : entry.PlaceOfSupply.Trim();
+
+        if (string.IsNullOrWhiteSpace(entry.CustomerName))
+        {
+            errors.Add(new { row = rowNumber, message = "Customer Name is required." });
+            continue;
+        }
+
+        if (entry.CustomerGstin is not null && entry.CustomerGstin.Length != 15)
+        {
+            errors.Add(new { row = rowNumber, message = "Customer GSTIN must be 15 characters when provided." });
+            continue;
+        }
+
+        if (string.IsNullOrWhiteSpace(entry.InvoiceNumber))
+        {
+            errors.Add(new { row = rowNumber, message = "Invoice Number is required." });
+            continue;
+        }
+
+        if (entry.InvoiceDate == default)
+        {
+            errors.Add(new { row = rowNumber, message = "Invoice Date is invalid or missing." });
+            continue;
+        }
+
+        entry.SupplyType = entry.CustomerGstin is not null ? "B2B" : "B2C";
+
+        if (string.IsNullOrWhiteSpace(entry.InvoicePeriod))
+            entry.InvoicePeriod = entry.InvoiceDate.ToString("yyyy-MM");
+
+        if (string.IsNullOrWhiteSpace(entry.FinancialYear))
+        {
+            var startYear = entry.InvoiceDate.Month >= 4
+                ? entry.InvoiceDate.Year
+                : entry.InvoiceDate.Year - 1;
+            entry.FinancialYear = $"{startYear}-{(startYear + 1) % 100:D2}";
+        }
+
+        var key = $"{entry.InvoiceNumber}|{entry.FinancialYear}";
+
+        if (existingByKey.TryGetValue(key, out var existing))
+        {
+            existing.CustomerName = entry.CustomerName;
+            existing.CustomerGstin = entry.CustomerGstin;
+            existing.SupplyType = entry.SupplyType;
+            existing.InvoiceDate = entry.InvoiceDate;
+            existing.InvoicePeriod = entry.InvoicePeriod;
+            existing.PlaceOfSupply = entry.PlaceOfSupply ?? existing.PlaceOfSupply;
+            existing.TaxableValue = entry.TaxableValue;
+            existing.Igst = entry.Igst;
+            existing.Cgst = entry.Cgst;
+            existing.Sgst = entry.Sgst;
+            updatedKeys.Add(key);
+        }
+        else if (insertedByKey.TryGetValue(key, out var pending))
+        {
+            pending.CustomerName = entry.CustomerName;
+            pending.CustomerGstin = entry.CustomerGstin;
+            pending.SupplyType = entry.SupplyType;
+            pending.InvoiceDate = entry.InvoiceDate;
+            pending.InvoicePeriod = entry.InvoicePeriod;
+            pending.PlaceOfSupply = entry.PlaceOfSupply ?? pending.PlaceOfSupply;
+            pending.TaxableValue = entry.TaxableValue;
+            pending.Igst = entry.Igst;
+            pending.Cgst = entry.Cgst;
+            pending.Sgst = entry.Sgst;
+        }
+        else
+        {
+            insertedByKey[key] = entry;
+            db.SalesInvoices.Add(entry);
+        }
+    }
+
+    if (insertedByKey.Count > 0 || updatedKeys.Count > 0)
+        await db.SaveChangesAsync();
+
+    return Results.Ok(new
+    {
+        inserted = insertedByKey.Count,
+        updated = updatedKeys.Count,
+        skipped = errors.Count,
+        errors
+    });
 });
 
 app.Run();
