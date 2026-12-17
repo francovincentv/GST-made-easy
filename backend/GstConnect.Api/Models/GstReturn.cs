@@ -70,4 +70,5 @@ public class GstReturn
     public DateTime? FiledAt { get; set; }
 
     public List<GstReturnItem> Items { get; set; } = new();
+    public List<GstReturnSalesItem> SalesItems { get; set; } = new();
 }

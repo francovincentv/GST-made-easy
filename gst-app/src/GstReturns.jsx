@@ -290,9 +290,23 @@ function GstReturns({ selectedBusiness }) {
       'Claim Action': item.claimAction,
     }))
 
+    const salesRows = (activeReturn.salesItems || []).map(item => ({
+      Type: item.supplyType,
+      'Customer Name': item.customerName,
+      'Customer GSTIN': item.customerGstin || '',
+      'Invoice Number': item.invoiceNumber,
+      'Invoice Date': item.invoiceDate,
+      Period: item.invoicePeriod,
+      'Taxable Value': item.taxableValue,
+      IGST: item.igst,
+      CGST: item.cgst,
+      SGST: item.sgst,
+    }))
+
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), 'GSTR3B_Summary')
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(itemRows), 'Claimed_Invoices')
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(salesRows), 'Reported_Sales')
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(itemRows), 'Claimed_Purchases')
     XLSX.writeFile(wb, `GSTR3B-${activeReturn.returnPeriod}.xlsx`)
   }
 
@@ -393,7 +407,8 @@ function GstReturns({ selectedBusiness }) {
                   </span>
                 </div>
                 <p className="subtext">
-                  FY {activeReturn.financialYear} · {activeReturn.matchedInvoiceCount} matched invoice
+                  FY {activeReturn.financialYear} · {activeReturn.salesItems?.length ?? 0} sales invoice
+                  {(activeReturn.salesItems?.length ?? 0) === 1 ? '' : 's'} reported · {activeReturn.matchedInvoiceCount} matched purchase
                   {activeReturn.matchedInvoiceCount === 1 ? '' : 's'} claimed
                 </p>
               </div>
@@ -571,7 +586,54 @@ function GstReturns({ selectedBusiness }) {
           )}
 
           <section className="business-panel">
-            <h2>Claimed Invoices Snapshot ({activeReturn.items?.length ?? 0})</h2>
+            <h2>Reported Sales Invoices Snapshot ({activeReturn.salesItems?.length ?? 0})</h2>
+            <p className="subtext">
+              All unfiled Sales Invoices with period up to {activeReturn.returnPeriod} included in Table 3.1 (protected from double-reporting).
+            </p>
+            {!activeReturn.salesItems || activeReturn.salesItems.length === 0 ? (
+              <p className="subtext" style={{ marginTop: 14 }}>
+                No unfiled sales invoices found up to period {activeReturn.returnPeriod}.
+              </p>
+            ) : (
+              <div className="table-scroll">
+                <table className="users-table purchase-table">
+                  <thead>
+                    <tr>
+                      <th>TYPE</th>
+                      <th>CUSTOMER</th>
+                      <th>GSTIN</th>
+                      <th>INVOICE NO</th>
+                      <th>DATE</th>
+                      <th>PERIOD</th>
+                      <th className="num">TAXABLE</th>
+                      <th className="num">IGST</th>
+                      <th className="num">CGST</th>
+                      <th className="num">SGST</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeReturn.salesItems.map(item => (
+                      <tr key={item.id}>
+                        <td><span className="role-tag">{item.supplyType}</span></td>
+                        <td><strong>{item.customerName}</strong></td>
+                        <td>{item.customerGstin || '—'}</td>
+                        <td>{item.invoiceNumber}</td>
+                        <td>{item.invoiceDate}</td>
+                        <td>{item.invoicePeriod}</td>
+                        <td className="num">{formatInr(item.taxableValue)}</td>
+                        <td className="num">{formatInr(item.igst)}</td>
+                        <td className="num">{formatInr(item.cgst)}</td>
+                        <td className="num">{formatInr(item.sgst)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className="business-panel">
+            <h2>Claimed Purchase Invoices Snapshot ({activeReturn.items?.length ?? 0})</h2>
             <p className="subtext">
               These Purchase Register and GSTR-2B records are linked to this return and protected from double-claiming.
             </p>

@@ -774,6 +774,7 @@ app.MapGet("/api/businesses/{businessId:int}/gst-returns/{returnId:int}", async 
 {
     var ret = await db.GstReturns
         .Include(r => r.Items)
+        .Include(r => r.SalesItems)
         .FirstOrDefaultAsync(r => r.BusinessId == businessId && r.Id == returnId);
 
     return ret is null ? Results.NotFound("GST Return not found.") : Results.Ok(ret);
@@ -799,6 +800,7 @@ app.MapPost("/api/businesses/{businessId:int}/gst-returns/generate", async (
 
     var existingReturn = await db.GstReturns
         .Include(r => r.Items)
+        .Include(r => r.SalesItems)
         .FirstOrDefaultAsync(r =>
             r.BusinessId == businessId &&
             r.ReturnType == "GSTR-3B" &&
@@ -874,6 +876,7 @@ app.MapPost("/api/businesses/{businessId:int}/gst-returns/generate", async (
     if (existingReturn is not null)
     {
         db.GstReturnItems.RemoveRange(existingReturn.Items);
+        db.GstReturnSalesItems.RemoveRange(existingReturn.SalesItems);
         await db.SaveChangesAsync();
         target = existingReturn;
         target.FinancialYear = fy;
@@ -898,14 +901,41 @@ app.MapPost("/api/businesses/{businessId:int}/gst-returns/generate", async (
     target.EligibleCgst = newItems.Sum(i => i.ClaimedCgst);
     target.EligibleSgst = newItems.Sum(i => i.ClaimedSgst);
 
-    var periodSales = await db.SalesInvoices
-        .Where(s => s.BusinessId == businessId && s.InvoicePeriod == period)
+    var claimedSalesElsewhereIds = await db.GstReturnSalesItems
+        .Where(i => i.BusinessId == businessId && (existingReturn == null || i.GstReturnId != existingReturn.Id))
+        .Select(i => i.SalesInvoiceId)
+        .ToHashSetAsync();
+
+    var unfiledSales = await db.SalesInvoices
+        .Where(s => s.BusinessId == businessId
+            && !claimedSalesElsewhereIds.Contains(s.Id)
+            && string.Compare(s.InvoicePeriod, period) <= 0)
+        .OrderBy(s => s.InvoiceDate)
+        .ThenBy(s => s.InvoiceNumber)
         .ToListAsync();
 
-    target.OutwardTaxableValue = req.OutwardTaxableValue ?? periodSales.Sum(s => s.TaxableValue);
-    target.OutwardIgst = req.OutwardIgst ?? periodSales.Sum(s => s.Igst);
-    target.OutwardCgst = req.OutwardCgst ?? periodSales.Sum(s => s.Cgst);
-    target.OutwardSgst = req.OutwardSgst ?? periodSales.Sum(s => s.Sgst);
+    var newSalesItems = unfiledSales.Select(s => new GstReturnSalesItem
+    {
+        BusinessId = businessId,
+        SalesInvoiceId = s.Id,
+        CustomerName = s.CustomerName,
+        CustomerGstin = s.CustomerGstin,
+        SupplyType = s.SupplyType,
+        InvoiceNumber = s.InvoiceNumber,
+        InvoiceDate = s.InvoiceDate,
+        FinancialYear = s.FinancialYear,
+        InvoicePeriod = s.InvoicePeriod,
+        TaxableValue = s.TaxableValue,
+        Igst = s.Igst,
+        Cgst = s.Cgst,
+        Sgst = s.Sgst
+    }).ToList();
+
+    target.SalesItems = newSalesItems;
+    target.OutwardTaxableValue = req.OutwardTaxableValue ?? newSalesItems.Sum(s => s.TaxableValue);
+    target.OutwardIgst = req.OutwardIgst ?? newSalesItems.Sum(s => s.Igst);
+    target.OutwardCgst = req.OutwardCgst ?? newSalesItems.Sum(s => s.Cgst);
+    target.OutwardSgst = req.OutwardSgst ?? newSalesItems.Sum(s => s.Sgst);
 
     RecalculateNetPayable(target);
     await db.SaveChangesAsync();
@@ -921,6 +951,7 @@ app.MapPatch("/api/businesses/{businessId:int}/gst-returns/{returnId:int}", asyn
 {
     var ret = await db.GstReturns
         .Include(r => r.Items)
+        .Include(r => r.SalesItems)
         .FirstOrDefaultAsync(r => r.BusinessId == businessId && r.Id == returnId);
 
     if (ret is null)
@@ -1091,6 +1122,11 @@ app.MapPost("/api/businesses/{businessId:int}/sales-invoices/bulk", async (
         .Where(s => s.BusinessId == businessId)
         .ToListAsync();
 
+    var lockedSalesInfo = await db.GstReturnSalesItems
+        .Where(i => i.BusinessId == businessId && (i.GstReturn!.Status == "Locked" || i.GstReturn.Status == "Filed"))
+        .Select(i => new { i.SalesInvoiceId, i.GstReturn!.Status, i.GstReturn.ReturnPeriod })
+        .ToDictionaryAsync(x => x.SalesInvoiceId, x => $"{x.Status} GSTR-3B for {x.ReturnPeriod}");
+
     var existingByKey = new Dictionary<string, SalesInvoice>(StringComparer.OrdinalIgnoreCase);
     foreach (var row in existingList)
         existingByKey[$"{row.InvoiceNumber}|{row.FinancialYear}"] = row;
@@ -1156,6 +1192,11 @@ app.MapPost("/api/businesses/{businessId:int}/sales-invoices/bulk", async (
 
         if (existingByKey.TryGetValue(key, out var existing))
         {
+            if (lockedSalesInfo.TryGetValue(existing.Id, out var lockReason))
+            {
+                errors.Add(new { row = rowNumber, message = $"Sales invoice {entry.InvoiceNumber} is locked in {lockReason} and cannot be overwritten." });
+                continue;
+            }
             existing.CustomerName = entry.CustomerName;
             existing.CustomerGstin = entry.CustomerGstin;
             existing.SupplyType = entry.SupplyType;

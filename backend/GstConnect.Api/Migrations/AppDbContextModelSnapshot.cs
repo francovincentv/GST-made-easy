@@ -446,6 +446,78 @@ namespace GstConnect.Api.Migrations
 
                     b.ToTable("SalesInvoices");
                 });
+            modelBuilder.Entity("GstConnect.Api.Models.GstReturnSalesItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BusinessId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Cgst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("CustomerGstin")
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<string>("CustomerName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("FinancialYear")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<int>("GstReturnId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Igst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateOnly>("InvoiceDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("InvoiceNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("InvoicePeriod")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<int>("SalesInvoiceId")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("Sgst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("SupplyType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<decimal>("TaxableValue")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GstReturnId");
+
+                    b.HasIndex("SalesInvoiceId");
+
+                    b.HasIndex("BusinessId", "SalesInvoiceId")
+                        .IsUnique();
+
+                    b.ToTable("GstReturnSalesItems");
+                });
 
             modelBuilder.Entity("GstConnect.Api.Models.GstReturn", b =>
                 {
@@ -519,9 +591,30 @@ namespace GstConnect.Api.Migrations
                     b.Navigation("Business");
                 });
 
+
+            modelBuilder.Entity("GstConnect.Api.Models.GstReturnSalesItem", b =>
+                {
+                    b.HasOne("GstConnect.Api.Models.GstReturn", "GstReturn")
+                        .WithMany("SalesItems")
+                        .HasForeignKey("GstReturnId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GstConnect.Api.Models.SalesInvoice", "SalesInvoice")
+                        .WithMany()
+                        .HasForeignKey("SalesInvoiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("GstReturn");
+
+                    b.Navigation("SalesInvoice");
+                });
+
             modelBuilder.Entity("GstConnect.Api.Models.GstReturn", b =>
                 {
                     b.Navigation("Items");
+                    b.Navigation("SalesItems");
                 });
 #pragma warning restore 612, 618
         }

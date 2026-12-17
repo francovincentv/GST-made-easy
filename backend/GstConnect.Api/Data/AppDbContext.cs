@@ -16,6 +16,7 @@ public class AppDbContext : DbContext
     public DbSet<GstReturn> GstReturns => Set<GstReturn>();
     public DbSet<GstReturnItem> GstReturnItems => Set<GstReturnItem>();
     public DbSet<SalesInvoice> SalesInvoices => Set<SalesInvoice>();
+    public DbSet<GstReturnSalesItem> GstReturnSalesItems => Set<GstReturnSalesItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -97,6 +98,22 @@ public class AppDbContext : DbContext
                 .IsUnique();
 
             entity.HasIndex(s => new { s.BusinessId, s.InvoicePeriod });
+        });
+
+        modelBuilder.Entity<GstReturnSalesItem>(entity =>
+        {
+            entity.HasOne(i => i.GstReturn)
+                .WithMany(r => r.SalesItems)
+                .HasForeignKey(i => i.GstReturnId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(i => i.SalesInvoice)
+                .WithMany()
+                .HasForeignKey(i => i.SalesInvoiceId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(i => new { i.BusinessId, i.SalesInvoiceId })
+                .IsUnique();
         });
     }
 }
