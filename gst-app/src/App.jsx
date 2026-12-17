@@ -3,6 +3,7 @@ import './App.css'
 import BusinessAccounts from './BusinessAccounts'
 import Dashboard from './Dashboard'
 import GstReconciliation from './GstReconciliation'
+import GstReturns from './GstReturns'
 import Gstr2b from './Gstr2b'
 import HomePage from './HomePage'
 import PurchaseInvoices from './PurchaseInvoices'
@@ -144,6 +145,8 @@ function App() {
             <Gstr2b selectedBusiness={selectedBusiness} />
           ) : activePage === 'GST Reconciliation' ? (
             <GstReconciliation selectedBusiness={selectedBusiness} />
+          ) : activePage === 'GST Returns' ? (
+            <GstReturns selectedBusiness={selectedBusiness} />
           ) : activePage === 'Dashboard' ? (
             <Dashboard
               selectedBusiness={selectedBusiness}

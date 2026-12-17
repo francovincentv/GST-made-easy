@@ -276,3 +276,52 @@ export async function fetchReconciliation(
   }
   return response.json();
 }
+
+export async function fetchGstReturns(businessId) {
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/gst-returns`);
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to load GST returns.'));
+  }
+  return response.json();
+}
+
+export async function fetchGstReturnDetail(businessId, returnId) {
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/gst-returns/${returnId}`);
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to load GST return details.'));
+  }
+  return response.json();
+}
+
+export async function generateGstReturn(businessId, payload) {
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/gst-returns/generate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to generate GSTR-3B draft.'));
+  }
+  return response.json();
+}
+
+export async function updateGstReturn(businessId, returnId, payload) {
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/gst-returns/${returnId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to update GST return.'));
+  }
+  return response.json();
+}
+
+export async function deleteGstReturn(businessId, returnId) {
+  const response = await fetch(`${API_BASE}/businesses/${businessId}/gst-returns/${returnId}`, {
+    method: 'DELETE',
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to delete draft return.'));
+  }
+}

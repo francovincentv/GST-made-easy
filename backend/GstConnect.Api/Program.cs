@@ -165,6 +165,11 @@ app.MapPost("/api/businesses/{businessId:int}/purchase-register/bulk", async (
         .Where(p => p.BusinessId == businessId)
         .ToListAsync();
 
+    var lockedPrInfo = await db.GstReturnItems
+        .Where(i => i.BusinessId == businessId && (i.GstReturn!.Status == "Locked" || i.GstReturn.Status == "Filed"))
+        .Select(i => new { i.PurchaseRegisterId, i.GstReturn!.Status, i.GstReturn.ReturnPeriod })
+        .ToDictionaryAsync(x => x.PurchaseRegisterId, x => $"{x.Status} GSTR-3B for {x.ReturnPeriod}");
+
     var existingByKey = new Dictionary<string, PurchaseRegister>(StringComparer.OrdinalIgnoreCase);
     foreach (var row in existingList)
     {
@@ -229,6 +234,11 @@ app.MapPost("/api/businesses/{businessId:int}/purchase-register/bulk", async (
 
         if (existingByKey.TryGetValue(key, out var existing))
         {
+            if (lockedPrInfo.TryGetValue(existing.Id, out var lockReason))
+            {
+                errors.Add(new { row = rowNumber, message = $"Invoice {entry.InvoiceNumber} is locked in {lockReason} and cannot be overwritten." });
+                continue;
+            }
             existing.SupplierName = entry.SupplierName ?? existing.SupplierName;
             existing.InvoiceDate = entry.InvoiceDate;
             existing.InvoicePeriod = entry.InvoicePeriod;
@@ -372,6 +382,14 @@ app.MapPost("/api/businesses/{businessId:int}/gstr2b/bulk", async (
         .Where(g => g.BusinessId == businessId)
         .ToListAsync();
 
+    var locked2bRows = await db.GstReturnItems
+        .Where(i => i.BusinessId == businessId && (i.GstReturn!.Status == "Locked" || i.GstReturn.Status == "Filed"))
+        .Select(i => new { i.Gstr2bEntryId, i.GstReturn!.Status, i.GstReturn.ReturnPeriod })
+        .ToListAsync();
+    var locked2bInfo = new Dictionary<int, string>();
+    foreach (var l in locked2bRows)
+        locked2bInfo[l.Gstr2bEntryId] = $"{l.Status} GSTR-3B for {l.ReturnPeriod}";
+
     var existingByKey = new Dictionary<string, Gstr2bEntry>(StringComparer.OrdinalIgnoreCase);
     foreach (var row in existingList)
     {
@@ -436,6 +454,11 @@ app.MapPost("/api/businesses/{businessId:int}/gstr2b/bulk", async (
 
         if (existingByKey.TryGetValue(key, out var existing))
         {
+            if (locked2bInfo.TryGetValue(existing.Id, out var lockReason))
+            {
+                errors.Add(new { row = rowNumber, message = $"GSTR-2B invoice {entry.InvoiceNumber} is locked in {lockReason} and cannot be overwritten." });
+                continue;
+            }
             existing.SupplierName = entry.SupplierName ?? existing.SupplierName;
             existing.InvoiceDate = entry.InvoiceDate;
             existing.InvoicePeriod = entry.InvoicePeriod;
@@ -645,4 +668,311 @@ app.MapGet("/api/businesses/{businessId:int}/reconciliation", async (
     });
 });
 
+
+static void RecalculateNetPayable(GstReturn ret)
+{
+    // Indian GST set-off: IGST credit offsets IGST first, then CGST, then SGST
+    var igstCredit = ret.EligibleIgst;
+    var cgstCredit = ret.EligibleCgst;
+    var sgstCredit = ret.EligibleSgst;
+
+    var remIgstOut = ret.OutwardIgst;
+    var remCgstOut = ret.OutwardCgst;
+    var remSgstOut = ret.OutwardSgst;
+
+    var igstOnIgst = Math.Min(igstCredit, remIgstOut);
+    igstCredit -= igstOnIgst;
+    remIgstOut -= igstOnIgst;
+
+    var igstOnCgst = Math.Min(igstCredit, remCgstOut);
+    igstCredit -= igstOnCgst;
+    remCgstOut -= igstOnCgst;
+
+    var igstOnSgst = Math.Min(igstCredit, remSgstOut);
+    igstCredit -= igstOnSgst;
+    remSgstOut -= igstOnSgst;
+
+    var cgstOnCgst = Math.Min(cgstCredit, remCgstOut);
+    cgstCredit -= cgstOnCgst;
+    remCgstOut -= cgstOnCgst;
+
+    var cgstOnIgst = Math.Min(cgstCredit, remIgstOut);
+    cgstCredit -= cgstOnIgst;
+    remIgstOut -= cgstOnIgst;
+
+    var sgstOnSgst = Math.Min(sgstCredit, remSgstOut);
+    sgstCredit -= sgstOnSgst;
+    remSgstOut -= sgstOnSgst;
+
+    var sgstOnIgst = Math.Min(sgstCredit, remIgstOut);
+    sgstCredit -= sgstOnIgst;
+    remIgstOut -= sgstOnIgst;
+
+    ret.NetIgstPayable = Math.Max(0m, remIgstOut);
+    ret.NetCgstPayable = Math.Max(0m, remCgstOut);
+    ret.NetSgstPayable = Math.Max(0m, remSgstOut);
+}
+
+static string DeriveFinancialYearFromPeriod(string period)
+{
+    var parts = period.Split('-');
+    if (parts.Length == 2 && int.TryParse(parts[0], out var year) && int.TryParse(parts[1], out var month))
+    {
+        var startYear = month >= 4 ? year : year - 1;
+        return $"{startYear}-{(startYear + 1) % 100:D2}";
+    }
+    return string.Empty;
+}
+
+app.MapGet("/api/businesses/{businessId:int}/gst-returns", async (
+    int businessId,
+    AppDbContext db) =>
+{
+    var returns = await db.GstReturns
+        .Where(r => r.BusinessId == businessId)
+        .OrderByDescending(r => r.ReturnPeriod)
+        .ToListAsync();
+
+    return Results.Ok(returns);
+});
+
+app.MapGet("/api/businesses/{businessId:int}/gst-returns/{returnId:int}", async (
+    int businessId,
+    int returnId,
+    AppDbContext db) =>
+{
+    var ret = await db.GstReturns
+        .Include(r => r.Items)
+        .FirstOrDefaultAsync(r => r.BusinessId == businessId && r.Id == returnId);
+
+    return ret is null ? Results.NotFound("GST Return not found.") : Results.Ok(ret);
+});
+
+app.MapPost("/api/businesses/{businessId:int}/gst-returns/generate", async (
+    int businessId,
+    GenerateGstReturnRequest req,
+    AppDbContext db) =>
+{
+    if (!await db.Businesses.AnyAsync(b => b.Id == businessId))
+        return Results.NotFound($"Business {businessId} not found.");
+
+    var period = (req.ReturnPeriod ?? string.Empty).Trim();
+    if (period.Length != 7 || period[4] != '-')
+        return Results.BadRequest("Return period must be in YYYY-MM format (for example, 2026-11).");
+
+    var fy = string.IsNullOrWhiteSpace(req.FinancialYear)
+        ? DeriveFinancialYearFromPeriod(period)
+        : req.FinancialYear.Trim();
+
+    var tol = req.Tolerance.HasValue && req.Tolerance.Value >= 0 ? req.Tolerance.Value : 1.00m;
+
+    var existingReturn = await db.GstReturns
+        .Include(r => r.Items)
+        .FirstOrDefaultAsync(r =>
+            r.BusinessId == businessId &&
+            r.ReturnType == "GSTR-3B" &&
+            r.ReturnPeriod == period);
+
+    if (existingReturn is not null && existingReturn.Status != "Draft")
+        return Results.Conflict($"GSTR-3B for {period} is already {existingReturn.Status} and cannot be regenerated.");
+
+    var claimedElsewhereIds = await db.GstReturnItems
+        .Where(i => i.BusinessId == businessId && (existingReturn == null || i.GstReturnId != existingReturn.Id))
+        .Select(i => i.PurchaseRegisterId)
+        .ToHashSetAsync();
+
+    var prList = await db.PurchaseRegisters
+        .Where(p => p.BusinessId == businessId && !claimedElsewhereIds.Contains(p.Id))
+        .ToListAsync();
+
+    var g2bList = await db.Gstr2bEntries
+        .Where(g => g.BusinessId == businessId)
+        .ToListAsync();
+
+    var g2bMap = new Dictionary<string, Gstr2bEntry>(StringComparer.OrdinalIgnoreCase);
+    foreach (var g in g2bList)
+    {
+        var key = $"{g.SupplierGstin}|{g.InvoiceNumber}|{g.FinancialYear}";
+        g2bMap[key] = g;
+    }
+
+    var newItems = new List<GstReturnItem>();
+    foreach (var pr in prList)
+    {
+        // Include invoices up to this return period (or matching the period / FY)
+        if (!string.IsNullOrWhiteSpace(fy) && pr.FinancialYear != fy)
+            continue;
+
+        var key = $"{pr.SupplierGstin}|{pr.InvoiceNumber}|{pr.FinancialYear}";
+        if (!g2bMap.TryGetValue(key, out var g2b))
+            continue;
+
+        if (string.Equals(g2b.ItcAvailability, "No", StringComparison.OrdinalIgnoreCase))
+            continue;
+
+        var isMatched =
+            Math.Abs(pr.TaxableValue - g2b.TaxableValue) <= tol &&
+            Math.Abs(pr.Igst - g2b.Igst) <= tol &&
+            Math.Abs(pr.Cgst - g2b.Cgst) <= tol &&
+            Math.Abs(pr.Sgst - g2b.Sgst) <= tol &&
+            pr.InvoiceDate == g2b.InvoiceDate;
+
+        if (!isMatched)
+            continue;
+
+        newItems.Add(new GstReturnItem
+        {
+            BusinessId = businessId,
+            PurchaseRegisterId = pr.Id,
+            Gstr2bEntryId = g2b.Id,
+            SupplierName = pr.SupplierName ?? g2b.SupplierName,
+            SupplierGstin = pr.SupplierGstin,
+            InvoiceNumber = pr.InvoiceNumber,
+            InvoiceDate = pr.InvoiceDate,
+            FinancialYear = pr.FinancialYear,
+            ClaimedTaxableValue = g2b.TaxableValue,
+            ClaimedIgst = g2b.Igst,
+            ClaimedCgst = g2b.Cgst,
+            ClaimedSgst = g2b.Sgst,
+            MatchStatus = "Matched",
+            ClaimAction = "Claimed"
+        });
+    }
+
+    GstReturn target;
+    if (existingReturn is not null)
+    {
+        db.GstReturnItems.RemoveRange(existingReturn.Items);
+        await db.SaveChangesAsync();
+        target = existingReturn;
+        target.FinancialYear = fy;
+    }
+    else
+    {
+        target = new GstReturn
+        {
+            BusinessId = businessId,
+            ReturnType = "GSTR-3B",
+            ReturnPeriod = period,
+            FinancialYear = fy,
+            Status = "Draft"
+        };
+        db.GstReturns.Add(target);
+    }
+
+    target.Items = newItems;
+    target.MatchedInvoiceCount = newItems.Count;
+    target.EligibleTaxableValue = newItems.Sum(i => i.ClaimedTaxableValue);
+    target.EligibleIgst = newItems.Sum(i => i.ClaimedIgst);
+    target.EligibleCgst = newItems.Sum(i => i.ClaimedCgst);
+    target.EligibleSgst = newItems.Sum(i => i.ClaimedSgst);
+
+    if (req.OutwardTaxableValue.HasValue) target.OutwardTaxableValue = req.OutwardTaxableValue.Value;
+    if (req.OutwardIgst.HasValue) target.OutwardIgst = req.OutwardIgst.Value;
+    if (req.OutwardCgst.HasValue) target.OutwardCgst = req.OutwardCgst.Value;
+    if (req.OutwardSgst.HasValue) target.OutwardSgst = req.OutwardSgst.Value;
+
+    RecalculateNetPayable(target);
+    await db.SaveChangesAsync();
+
+    return Results.Ok(target);
+});
+
+app.MapPatch("/api/businesses/{businessId:int}/gst-returns/{returnId:int}", async (
+    int businessId,
+    int returnId,
+    UpdateGstReturnRequest req,
+    AppDbContext db) =>
+{
+    var ret = await db.GstReturns
+        .Include(r => r.Items)
+        .FirstOrDefaultAsync(r => r.BusinessId == businessId && r.Id == returnId);
+
+    if (ret is null)
+        return Results.NotFound("GST Return not found.");
+
+    if (ret.Status == "Filed")
+        return Results.Conflict("A filed return is immutable and cannot be modified.");
+
+    if (req.OutwardTaxableValue.HasValue || req.OutwardIgst.HasValue || req.OutwardCgst.HasValue || req.OutwardSgst.HasValue)
+    {
+        if (ret.Status != "Draft")
+            return Results.Conflict("Unlock the return to Draft before editing outward tax values.");
+
+        if (req.OutwardTaxableValue.HasValue) ret.OutwardTaxableValue = Math.Max(0m, req.OutwardTaxableValue.Value);
+        if (req.OutwardIgst.HasValue) ret.OutwardIgst = Math.Max(0m, req.OutwardIgst.Value);
+        if (req.OutwardCgst.HasValue) ret.OutwardCgst = Math.Max(0m, req.OutwardCgst.Value);
+        if (req.OutwardSgst.HasValue) ret.OutwardSgst = Math.Max(0m, req.OutwardSgst.Value);
+        RecalculateNetPayable(ret);
+    }
+
+    if (!string.IsNullOrWhiteSpace(req.Action))
+    {
+        switch (req.Action.Trim().ToLowerInvariant())
+        {
+            case "lock":
+                if (ret.Status != "Draft")
+                    return Results.BadRequest("Only Draft returns can be locked.");
+                ret.Status = "Locked";
+                ret.LockedAt = DateTime.UtcNow;
+                break;
+            case "unlock":
+                if (ret.Status != "Locked")
+                    return Results.BadRequest("Only Locked returns can be unlocked to Draft.");
+                ret.Status = "Draft";
+                ret.LockedAt = null;
+                break;
+            case "file":
+                if (ret.Status == "Filed")
+                    return Results.BadRequest("Return is already filed.");
+                ret.Status = "Filed";
+                ret.LockedAt ??= DateTime.UtcNow;
+                ret.FiledAt = DateTime.UtcNow;
+                break;
+            default:
+                return Results.BadRequest("Unsupported action. Use lock, unlock, or file.");
+        }
+    }
+
+    await db.SaveChangesAsync();
+    return Results.Ok(ret);
+});
+
+app.MapDelete("/api/businesses/{businessId:int}/gst-returns/{returnId:int}", async (
+    int businessId,
+    int returnId,
+    AppDbContext db) =>
+{
+    var ret = await db.GstReturns
+        .FirstOrDefaultAsync(r => r.BusinessId == businessId && r.Id == returnId);
+
+    if (ret is null)
+        return Results.NotFound("GST Return not found.");
+
+    if (ret.Status != "Draft")
+        return Results.Conflict($"Cannot delete a {ret.Status} return.");
+
+    db.GstReturns.Remove(ret);
+    await db.SaveChangesAsync();
+    return Results.NoContent();
+});
+
 app.Run();
+
+record GenerateGstReturnRequest(
+    string ReturnPeriod,
+    string? FinancialYear,
+    decimal? Tolerance,
+    decimal? OutwardTaxableValue,
+    decimal? OutwardIgst,
+    decimal? OutwardCgst,
+    decimal? OutwardSgst
+);
+
+record UpdateGstReturnRequest(
+    string? Action,
+    decimal? OutwardTaxableValue,
+    decimal? OutwardIgst,
+    decimal? OutwardCgst,
+    decimal? OutwardSgst
+);

@@ -65,6 +65,170 @@ namespace GstConnect.Api.Migrations
                     b.ToTable("Businesses");
                 });
 
+            modelBuilder.Entity("GstConnect.Api.Models.GstReturn", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BusinessId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("EligibleCgst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("EligibleIgst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("EligibleSgst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("EligibleTaxableValue")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime?>("FiledAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FinancialYear")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<DateTime?>("LockedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("MatchedInvoiceCount")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("NetCgstPayable")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("NetIgstPayable")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("NetSgstPayable")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("OutwardCgst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("OutwardIgst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("OutwardSgst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("OutwardTaxableValue")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("ReturnPeriod")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<string>("ReturnType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessId", "ReturnType", "ReturnPeriod")
+                        .IsUnique();
+
+                    b.ToTable("GstReturns");
+                });
+
+            modelBuilder.Entity("GstConnect.Api.Models.GstReturnItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("BusinessId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("ClaimAction")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<decimal>("ClaimedCgst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("ClaimedIgst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("ClaimedSgst")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("ClaimedTaxableValue")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("FinancialYear")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<int>("GstReturnId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Gstr2bEntryId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("InvoiceDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("InvoiceNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("MatchStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<int>("PurchaseRegisterId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SupplierGstin")
+                        .IsRequired()
+                        .HasMaxLength(15)
+                        .HasColumnType("character varying(15)");
+
+                    b.Property<string>("SupplierName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GstReturnId");
+
+                    b.HasIndex("Gstr2bEntryId");
+
+                    b.HasIndex("PurchaseRegisterId");
+
+                    b.HasIndex("BusinessId", "Gstr2bEntryId");
+
+                    b.HasIndex("BusinessId", "PurchaseRegisterId")
+                        .IsUnique();
+
+                    b.ToTable("GstReturnItems");
+                });
+
             modelBuilder.Entity("GstConnect.Api.Models.Gstr2bEntry", b =>
                 {
                     b.Property<int>("Id")
@@ -212,6 +376,44 @@ namespace GstConnect.Api.Migrations
                     b.ToTable("PurchaseRegisters");
                 });
 
+            modelBuilder.Entity("GstConnect.Api.Models.GstReturn", b =>
+                {
+                    b.HasOne("GstConnect.Api.Models.Business", "Business")
+                        .WithMany()
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Business");
+                });
+
+            modelBuilder.Entity("GstConnect.Api.Models.GstReturnItem", b =>
+                {
+                    b.HasOne("GstConnect.Api.Models.GstReturn", "GstReturn")
+                        .WithMany("Items")
+                        .HasForeignKey("GstReturnId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GstConnect.Api.Models.Gstr2bEntry", "Gstr2bEntry")
+                        .WithMany()
+                        .HasForeignKey("Gstr2bEntryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("GstConnect.Api.Models.PurchaseRegister", "PurchaseRegister")
+                        .WithMany()
+                        .HasForeignKey("PurchaseRegisterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("GstReturn");
+
+                    b.Navigation("Gstr2bEntry");
+
+                    b.Navigation("PurchaseRegister");
+                });
+
             modelBuilder.Entity("GstConnect.Api.Models.Gstr2bEntry", b =>
                 {
                     b.HasOne("GstConnect.Api.Models.Business", "Business")
@@ -232,6 +434,11 @@ namespace GstConnect.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Business");
+                });
+
+            modelBuilder.Entity("GstConnect.Api.Models.GstReturn", b =>
+                {
+                    b.Navigation("Items");
                 });
 #pragma warning restore 612, 618
         }
