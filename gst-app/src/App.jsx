@@ -9,7 +9,7 @@ import HomePage from './HomePage'
 import PurchaseInvoices from './PurchaseInvoices'
 import SalesInvoices from './SalesInvoices'
 
-const SESSION_KEY = 'tandem_selected_business'
+const SESSION_KEY = 'zira_selected_business'
 
 function loadSavedBusiness() {
   try {
@@ -73,17 +73,17 @@ function App() {
     { title: 'Reports', icon: '▥' },
   ]
 
-  const initials = (selectedBusiness.businessName || 'T').charAt(0).toUpperCase()
+  const initials = (selectedBusiness.businessName || 'Z').charAt(0).toUpperCase()
 
   return (
     <div className="app-layout">
       <aside className="sidebar">
-        <div className="brand">
-          <div className="brand-icon">T</div>
-          <div>
-            <h2>Tandem GST</h2>
-            <small>Tandem Business Suite</small>
+        <div className="brand zira-sidebar-brand">
+          <div className="zira-sidebar-logo-wrap">
+            <img src="/zira-logo.png" alt="Zira" className="zira-sidebar-logo" />
+            <span className="zira-gst-pill">GST</span>
           </div>
+          <small>Zira Business Suite</small>
         </div>
 
         <div className="menu-label">WORKSPACE</div>
@@ -122,7 +122,7 @@ function App() {
       <main className="main-content">
         <header className="topbar">
           <div>
-            <span className="breadcrumb">Tandem GST / </span>
+            <span className="breadcrumb">Zira GST / </span>
             <strong>{activePage}</strong>
           </div>
           <div className="top-actions">

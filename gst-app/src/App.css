@@ -853,7 +853,7 @@ button, select {
   color: #168e80;
 }
 
-.tandem-home {
+.zira-home {
   min-height: 100vh;
   background: #f5f7fa;
   color: #263445;
@@ -861,7 +861,7 @@ button, select {
   flex-direction: column;
 }
 
-.tandem-header {
+.zira-header {
   background: white;
   border-bottom: 1px solid #e7ecf2;
   padding: 16px 36px;
@@ -871,24 +871,24 @@ button, select {
   gap: 16px;
 }
 
-.tandem-logo {
+.zira-logo {
   display: flex;
   align-items: center;
   gap: 12px;
 }
 
-.tandem-logo strong {
+.zira-logo strong {
   display: block;
   font-size: 17px;
   color: #173b57;
 }
 
-.tandem-logo small {
+.zira-logo small {
   color: #7d8b9d;
   font-size: 11px;
 }
 
-.tandem-main {
+.zira-main {
   max-width: 1080px;
   width: 100%;
   margin: 0 auto;
@@ -898,14 +898,14 @@ button, select {
   gap: 32px;
 }
 
-.tandem-hero {
+.zira-hero {
   display: grid;
   grid-template-columns: 1.15fr 1fr;
   gap: 32px;
   align-items: center;
 }
 
-.tandem-pill {
+.zira-pill {
   display: inline-block;
   background: #e2f5f1;
   color: #12786a;
@@ -916,21 +916,21 @@ button, select {
   margin-bottom: 14px;
 }
 
-.tandem-hero-copy h1 {
+.zira-hero-copy h1 {
   margin: 0 0 14px;
   font-size: 34px;
   line-height: 1.2;
   color: #16334a;
 }
 
-.tandem-hero-copy p {
+.zira-hero-copy p {
   margin: 0;
   font-size: 15px;
   line-height: 1.6;
   color: #5b6b7f;
 }
 
-.tandem-login-card {
+.zira-login-card {
   background: white;
   border: 1px solid #e6ebf1;
   border-radius: 12px;
@@ -941,19 +941,19 @@ button, select {
   gap: 16px;
 }
 
-.tandem-login-card h2 {
+.zira-login-card h2 {
   margin: 0;
   font-size: 19px;
   color: #16334a;
 }
 
-.tandem-login-form {
+.zira-login-form {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
 
-.tandem-login-form label {
+.zira-login-form label {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -962,7 +962,7 @@ button, select {
   color: #46556a;
 }
 
-.tandem-login-form select {
+.zira-login-form select {
   width: 100%;
   padding: 12px;
   border: 1px solid #d5dee8;
@@ -972,12 +972,12 @@ button, select {
   font-size: 13px;
 }
 
-.tandem-login-form select:focus {
+.zira-login-form select:focus {
   outline: 2px solid #b5e5dd;
   border-color: #168e80;
 }
 
-.tandem-login-btn {
+.zira-login-btn {
   width: 100%;
   padding: 12px 16px;
   font-size: 13px;
@@ -992,7 +992,7 @@ button, select {
   gap: 12px;
 }
 
-.tandem-portfolio {
+.zira-portfolio {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -1055,7 +1055,7 @@ button, select {
 }
 
 @media (max-width: 900px) {
-  .tandem-hero {
+  .zira-hero {
     grid-template-columns: 1fr;
   }
 
@@ -1065,11 +1065,11 @@ button, select {
 }
 
 @media (max-width: 600px) {
-  .tandem-header {
+  .zira-header {
     padding: 14px 16px;
   }
 
-  .tandem-hero-copy h1 {
+  .zira-hero-copy h1 {
     font-size: 26px;
   }
 
@@ -1307,4 +1307,54 @@ button, select {
   .recon-totals-bar {
     grid-template-columns: 1fr;
   }
+}
+
+/* Zira brand logo lockups */
+.zira-header-logo {
+  height: 38px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.zira-logo-divider {
+  width: 1px;
+  height: 22px;
+  background: #dce3ec;
+}
+
+.zira-sidebar-brand {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 4px 26px;
+}
+
+.zira-sidebar-logo-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 8px 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+.zira-sidebar-logo {
+  height: 28px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.zira-gst-pill {
+  background: linear-gradient(135deg, #00b8d9, #0062e6);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  padding: 3px 8px;
+  border-radius: 6px;
 }

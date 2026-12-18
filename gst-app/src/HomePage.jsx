@@ -3,25 +3,25 @@ import { createBusiness, fetchBusinesses } from './api'
 
 const PRODUCTS = [
   {
-    name: 'Tandem GST',
+    name: 'Zira GST',
     tag: 'Live',
     active: true,
     description: 'GST compliance, invoice reconciliation, e-invoicing, and return filing.',
   },
   {
-    name: 'Tandem Books',
+    name: 'Zira Books',
     tag: 'Coming Soon',
     active: false,
     description: 'Automated accounting, ledgers, and real-time financial statements.',
   },
   {
-    name: 'Tandem Invoice',
+    name: 'Zira Invoice',
     tag: 'Coming Soon',
     active: false,
     description: 'Fast billing, payment tracking, and GST-ready customer invoices.',
   },
   {
-    name: 'Tandem AI',
+    name: 'Zira AI',
     tag: 'Coming Soon',
     active: false,
     description: 'AI copilot for tax insights, anomaly detection, and compliance alerts.',
@@ -102,14 +102,12 @@ function HomePage({ onLogin }) {
   }
 
   return (
-    <div className="tandem-home">
-      <header className="tandem-header">
-        <div className="tandem-logo">
-          <div className="brand-icon">T</div>
-          <div>
-            <strong>Tandem</strong>
-            <small>Business Suite</small>
-          </div>
+    <div className="zira-home">
+      <header className="zira-header">
+        <div className="zira-logo">
+          <img src="/zira-logo.png" alt="Zira" className="zira-header-logo" />
+          <span className="zira-logo-divider" />
+          <small>Business Suite</small>
         </div>
         <button
           type="button"
@@ -120,18 +118,18 @@ function HomePage({ onLogin }) {
         </button>
       </header>
 
-      <main className="tandem-main">
-        <section className="tandem-hero">
-          <div className="tandem-hero-copy">
-            <span className="tandem-pill">Unified Business Platform</span>
-            <h1>Run your entire business in Tandem.</h1>
+      <main className="zira-main">
+        <section className="zira-hero">
+          <div className="zira-hero-copy">
+            <span className="zira-pill">Unified Business Platform</span>
+            <h1>Run your entire business with Zira.</h1>
             <p>
               Register your company once and access GST compliance, accounting,
               invoicing, and AI-powered finance workflows from a single workspace.
             </p>
           </div>
 
-          <div className="tandem-login-card">
+          <div className="zira-login-card">
             <h2>Company Login</h2>
             <p className="subtext">
               Choose a registered business from the database to open your workspace.
@@ -168,7 +166,7 @@ function HomePage({ onLogin }) {
                 </button>
               </div>
             ) : (
-              <form className="tandem-login-form" onSubmit={handleLoginSubmit}>
+              <form className="zira-login-form" onSubmit={handleLoginSubmit}>
                 <label>
                   Select Business
                   <select
@@ -186,10 +184,10 @@ function HomePage({ onLogin }) {
 
                 <button
                   type="submit"
-                  className="primary-btn tandem-login-btn"
+                  className="primary-btn zira-login-btn"
                   disabled={!selectedId}
                 >
-                  Login to Tandem GST →
+                  Login to Zira GST →
                 </button>
               </form>
             )}
@@ -197,7 +195,7 @@ function HomePage({ onLogin }) {
         </section>
 
         {showRegister && (
-          <section className="business-panel tandem-register-panel">
+          <section className="business-panel zira-register-panel">
             <h2>Register a New Company</h2>
             <form onSubmit={handleRegisterSubmit}>
               <div className="form-grid">
@@ -272,9 +270,9 @@ function HomePage({ onLogin }) {
           </section>
         )}
 
-        <section className="tandem-portfolio">
+        <section className="zira-portfolio">
           <div className="section-heading">
-            <h2>Tandem Product Portfolio</h2>
+            <h2>Zira Product Portfolio</h2>
             <span>One company profile across every module</span>
           </div>
 

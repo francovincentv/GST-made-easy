@@ -123,7 +123,7 @@ function Dashboard({ selectedBusiness, onNavigate }) {
         </div>
         <div className="business-right">
           <span className="business-badge">● Active</span>
-          <small>Tandem GST Workspace</small>
+          <small>Zira GST Workspace</small>
         </div>
       </section>
 
