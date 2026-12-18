@@ -795,3 +795,577 @@ button, select {
   }
 }
 
+
+.error-message {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  background: #fdecec;
+  color: #b42318;
+  padding: 12px 15px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.error-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.error-message button {
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.panel-heading-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.business-selector {
+  border: 1px solid #dfe5ec;
+  background: white;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  color: #35445a;
+}
+
+.switch-btn {
+  background: white;
+  border: 1px solid #dfe5ec;
+  color: #35445a;
+  padding: 7px 12px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.switch-btn:hover {
+  border-color: #168e80;
+  color: #168e80;
+}
+
+.zira-home {
+  min-height: 100vh;
+  background: #f5f7fa;
+  color: #263445;
+  display: flex;
+  flex-direction: column;
+}
+
+.zira-header {
+  background: white;
+  border-bottom: 1px solid #e7ecf2;
+  padding: 16px 36px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+
+.zira-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.zira-logo strong {
+  display: block;
+  font-size: 17px;
+  color: #173b57;
+}
+
+.zira-logo small {
+  color: #7d8b9d;
+  font-size: 11px;
+}
+
+.zira-main {
+  max-width: 1080px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 40px 24px 56px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.zira-hero {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 32px;
+  align-items: center;
+}
+
+.zira-pill {
+  display: inline-block;
+  background: #e2f5f1;
+  color: #12786a;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 20px;
+  margin-bottom: 14px;
+}
+
+.zira-hero-copy h1 {
+  margin: 0 0 14px;
+  font-size: 34px;
+  line-height: 1.2;
+  color: #16334a;
+}
+
+.zira-hero-copy p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: #5b6b7f;
+}
+
+.zira-login-card {
+  background: white;
+  border: 1px solid #e6ebf1;
+  border-radius: 12px;
+  padding: 28px;
+  box-shadow: 0 8px 24px rgba(23, 59, 87, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.zira-login-card h2 {
+  margin: 0;
+  font-size: 19px;
+  color: #16334a;
+}
+
+.zira-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.zira-login-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #46556a;
+}
+
+.zira-login-form select {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #d5dee8;
+  border-radius: 8px;
+  background: white;
+  color: #263445;
+  font-size: 13px;
+}
+
+.zira-login-form select:focus {
+  outline: 2px solid #b5e5dd;
+  border-color: #168e80;
+}
+
+.zira-login-btn {
+  width: 100%;
+  padding: 12px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.empty-login-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.zira-portfolio {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.portfolio-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+
+.product-card {
+  background: white;
+  border: 1px solid #e7ecf2;
+  border-radius: 10px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.product-card.active {
+  border-color: #168e80;
+  box-shadow: 0 4px 14px rgba(22, 142, 128, 0.08);
+}
+
+.product-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.product-card h3 {
+  margin: 0;
+  font-size: 15px;
+  color: #16334a;
+}
+
+.product-card p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6c7b8e;
+}
+
+.product-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: #edf1f6;
+  color: #667589;
+  white-space: nowrap;
+}
+
+.product-badge.live {
+  background: #d9f6e8;
+  color: #147c58;
+}
+
+@media (max-width: 900px) {
+  .zira-hero {
+    grid-template-columns: 1fr;
+  }
+
+  .portfolio-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .zira-header {
+    padding: 14px 16px;
+  }
+
+  .zira-hero-copy h1 {
+    font-size: 26px;
+  }
+
+  .portfolio-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.purchase-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.purchase-stats {
+  margin: 0;
+}
+
+.purchase-stats .stat-card p {
+  margin-top: 0;
+}
+
+.purchase-table-header {
+  flex-wrap: wrap;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.filter-bar input {
+  padding: 8px 10px;
+  border: 1px solid #dfe5ec;
+  border-radius: 6px;
+  font-size: 12px;
+  width: 150px;
+  color: #263445;
+  background: white;
+}
+
+.purchase-table th.num,
+.purchase-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.upload-errors-panel {
+  border-color: #f3c6c6;
+  background: #fff9f9;
+}
+
+.upload-errors-panel h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: #b42318;
+}
+
+.upload-errors-panel ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: #7a271a;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.manual-purchase-form {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.form-section-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #7b8a9d;
+  margin-top: 4px;
+}
+
+.amounts-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+.amounts-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #46556a;
+}
+
+.amounts-grid input {
+  width: 100%;
+  padding: 11px;
+  border: 1px solid #dfe5ec;
+  border-radius: 6px;
+  background: white;
+  color: #263445;
+  font-size: 12px;
+}
+
+.amounts-grid input:focus {
+  outline: 2px solid #b5e5dd;
+  border-color: #168e80;
+}
+
+.derived-pill {
+  background: #e2f5f1;
+  color: #12786a;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 16px;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .amounts-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.recon-totals-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+}
+
+.recon-totals-bar small {
+  display: block;
+  font-size: 10px;
+  color: #8793a3;
+  letter-spacing: 0.5px;
+  margin-bottom: 6px;
+}
+
+.recon-totals-bar strong {
+  font-size: 18px;
+  color: #16334a;
+}
+
+.diff-alert {
+  color: #b42318 !important;
+  font-weight: 600;
+}
+
+.diff-ok {
+  color: #147c58 !important;
+}
+
+.recon-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.recon-tab {
+  background: #f5f7fa;
+  border: 1px solid #dfe5ec;
+  color: #46556a;
+  padding: 7px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.recon-tab span {
+  background: white;
+  border-radius: 10px;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.recon-tab.active {
+  background: #168e80;
+  border-color: #168e80;
+  color: white;
+}
+
+.recon-tab.active span {
+  background: rgba(255, 255, 255, 0.2);
+  color: white;
+}
+
+.recon-badge {
+  display: inline-block;
+  padding: 4px 9px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.recon-badge.matched {
+  background: #d9f6e8;
+  color: #147c58;
+}
+
+.recon-badge.mismatched {
+  background: #fff0df;
+  color: #b5651d;
+}
+
+.recon-badge.missing-2b {
+  background: #fdecec;
+  color: #b42318;
+}
+
+.recon-badge.missing-pr {
+  background: #f1eaff;
+  color: #6b3fa0;
+}
+
+.cell-sub {
+  font-size: 11px;
+  color: #8290a1;
+  margin-top: 2px;
+}
+
+@media (max-width: 700px) {
+  .recon-totals-bar {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Zira typographic wordmark */
+.zira-wordmark {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.zira-wordmark-name {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.6px;
+  line-height: 1;
+  color: #0b2545;
+}
+
+.zira-wordmark-sub {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  color: #6b7b8f;
+}
+
+.zira-sidebar-brand {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 2px 10px 28px;
+}
+
+.zira-sidebar-wordmark {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.zira-sidebar-name {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  line-height: 1;
+  color: #ffffff;
+}
+
+.zira-sidebar-brand small {
+  color: #93a6be;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+}
+
+.zira-gst-pill {
+  background: rgba(33, 183, 164, 0.14);
+  color: #21b7a4;
+  border: 1px solid rgba(33, 183, 164, 0.32);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.8px;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
