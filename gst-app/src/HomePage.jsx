@@ -105,9 +105,10 @@ function HomePage({ onLogin }) {
     <div className="zira-home">
       <header className="zira-header">
         <div className="zira-logo">
-          <img src="/zira-logo.png" alt="Zira" className="zira-header-logo" />
-          <span className="zira-logo-divider" />
-          <small>Business Suite</small>
+          <div className="zira-wordmark">
+            <span className="zira-wordmark-name">Zira</span>
+            <span className="zira-wordmark-sub">Business Suite</span>
+          </div>
         </div>
         <button
           type="button"

@@ -79,11 +79,11 @@ function App() {
     <div className="app-layout">
       <aside className="sidebar">
         <div className="brand zira-sidebar-brand">
-          <div className="zira-sidebar-logo-wrap">
-            <img src="/zira-logo.png" alt="Zira" className="zira-sidebar-logo" />
+          <div className="zira-sidebar-wordmark">
+            <span className="zira-sidebar-name">Zira</span>
             <span className="zira-gst-pill">GST</span>
           </div>
-          <small>Zira Business Suite</small>
+          <small>Business Suite</small>
         </div>
 
         <div className="menu-label">WORKSPACE</div>

@@ -1309,52 +1309,62 @@ button, select {
   }
 }
 
-/* Zira brand logo lockups */
-.zira-header-logo {
-  height: 38px;
-  width: auto;
-  display: block;
-  object-fit: contain;
+/* Zira typographic wordmark */
+.zira-wordmark {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
 }
 
-.zira-logo-divider {
-  width: 1px;
-  height: 22px;
-  background: #dce3ec;
+.zira-wordmark-name {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.6px;
+  line-height: 1;
+  color: #0b2545;
+}
+
+.zira-wordmark-sub {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  color: #6b7b8f;
 }
 
 .zira-sidebar-brand {
   flex-direction: column;
   align-items: flex-start;
-  gap: 8px;
-  padding: 0 4px 26px;
+  gap: 4px;
+  padding: 2px 10px 28px;
 }
 
-.zira-sidebar-logo-wrap {
+.zira-sidebar-wordmark {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  width: 100%;
-  background: #ffffff;
-  border-radius: 10px;
-  padding: 8px 12px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
 }
 
-.zira-sidebar-logo {
-  height: 28px;
-  width: auto;
-  display: block;
-  object-fit: contain;
+.zira-sidebar-name {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  line-height: 1;
+  color: #ffffff;
+}
+
+.zira-sidebar-brand small {
+  color: #93a6be;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
 }
 
 .zira-gst-pill {
-  background: linear-gradient(135deg, #00b8d9, #0062e6);
+  background: linear-gradient(135deg, #00c4b4, #0070f3);
   color: #ffffff;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.6px;
-  padding: 3px 8px;
-  border-radius: 6px;
+  letter-spacing: 0.7px;
+  padding: 3px 7px;
+  border-radius: 5px;
 }
