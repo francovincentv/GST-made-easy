@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import './App.css'
+import { fetchCurrentUser, signOut, UNAUTHORIZED_EVENT } from './api'
 import BusinessAccounts from './BusinessAccounts'
 import Dashboard from './Dashboard'
 import GstReconciliation from './GstReconciliation'
@@ -23,6 +24,37 @@ function loadSavedBusiness() {
 function App() {
   const [selectedBusiness, setSelectedBusiness] = useState(loadSavedBusiness)
   const [activePage, setActivePage] = useState('Dashboard')
+  // undefined while the sign-in check is running, null when signed out
+  const [user, setUser] = useState(undefined)
+
+  useEffect(() => {
+    fetchCurrentUser()
+      .catch(() => null)
+      .then(current => {
+        setUser(current)
+        if (!current) {
+          setSelectedBusiness(prev => (prev?.hasOwner ? null : prev))
+        }
+      })
+
+    function handleExpired() {
+      setUser(null)
+      handleLogout()
+    }
+    window.addEventListener(UNAUTHORIZED_EVENT, handleExpired)
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, handleExpired)
+  }, [])
+
+  async function handleSignOut() {
+    try {
+      await signOut()
+    } catch (err) {
+      window.alert(err.message)
+      return
+    }
+    setUser(null)
+    handleLogout()
+  }
 
   function handleLogin(business) {
     setSelectedBusiness(business)
@@ -56,8 +88,19 @@ function App() {
     }
   }
 
+  if (user === undefined) {
+    return null
+  }
+
   if (!selectedBusiness) {
-    return <HomePage onLogin={handleLogin} />
+    return (
+      <HomePage
+        user={user}
+        onSignedIn={setUser}
+        onSignOut={handleSignOut}
+        onLogin={handleLogin}
+      />
+    )
   }
 
   const menu = [
@@ -130,6 +173,11 @@ function App() {
             <button className="switch-btn" onClick={handleLogout}>
               Switch Company
             </button>
+            {user && (
+              <button className="switch-btn" onClick={handleSignOut} title={user.id}>
+                Sign Out
+              </button>
+            )}
             <div className="avatar">{initials}</div>
           </div>
         </header>
@@ -139,6 +187,8 @@ function App() {
             <BusinessAccounts
               selectedBusiness={selectedBusiness}
               onSelectBusiness={handleSelectBusiness}
+              user={user}
+              onSignedIn={setUser}
             />
           ) : activePage === 'Sales Invoices' ? (
             <SalesInvoices selectedBusiness={selectedBusiness} />

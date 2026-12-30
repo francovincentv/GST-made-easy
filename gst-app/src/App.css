@@ -962,7 +962,8 @@ button, select {
   color: #46556a;
 }
 
-.zira-login-form select {
+.zira-login-form select,
+.zira-login-form input {
   width: 100%;
   padding: 12px;
   border: 1px solid #d5dee8;
@@ -972,7 +973,8 @@ button, select {
   font-size: 13px;
 }
 
-.zira-login-form select:focus {
+.zira-login-form select:focus,
+.zira-login-form input:focus {
   outline: 2px solid #b5e5dd;
   border-color: #168e80;
 }

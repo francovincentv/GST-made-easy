@@ -1,15 +1,20 @@
 using GstConnect.Api.Models;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace GstConnect.Api.Data;
 
-public class AppDbContext : DbContext
+public class AppDbContext : IdentityUserContext<ZiraUser>, IDataProtectionKeyContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options)
         : base(options)
     {
     }
 
+    public DbSet<BusinessUser> BusinessUsers => Set<BusinessUser>();
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<Business> Businesses => Set<Business>();
     public DbSet<PurchaseRegister> PurchaseRegisters => Set<PurchaseRegister>();
     public DbSet<Gstr2bEntry> Gstr2bEntries => Set<Gstr2bEntry>();
@@ -21,6 +26,25 @@ public class AppDbContext : DbContext
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
+
+        modelBuilder.Entity<ZiraUser>(entity =>
+        {
+            entity.ToTable("Users");
+            entity.Property(u => u.Id).HasMaxLength(15);
+        });
+        modelBuilder.Entity<IdentityUserClaim<string>>().ToTable("UserClaims");
+        modelBuilder.Entity<IdentityUserLogin<string>>().ToTable("UserLogins");
+        modelBuilder.Entity<IdentityUserToken<string>>().ToTable("UserTokens");
+
+        modelBuilder.Entity<BusinessUser>(entity =>
+        {
+            entity.ToTable("BusinessUsers", t => t.HasCheckConstraint(
+                "CK_BusinessUsers_Role", "\"Role\" IN ('Owner', 'Accountant', 'Viewer')"));
+            entity.HasKey(m => new { m.BusinessId, m.UserId });
+            entity.HasOne(m => m.Business).WithMany().HasForeignKey(m => m.BusinessId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(m => m.User).WithMany().HasForeignKey(m => m.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<ZiraUser>().WithMany().HasForeignKey(m => m.AddedByUserId).OnDelete(DeleteBehavior.SetNull);
+        });
 
         modelBuilder.Entity<Business>()
             .HasIndex(b => b.GSTIN)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { createBusiness, fetchBusinesses } from './api'
+import { createBusiness, fetchBusinesses, fetchCurrentUser, signIn } from './api'
+import OwnerFields, { EMPTY_OWNER, toOwnerPayload } from './OwnerFields'
 
 const PRODUCTS = [
   {
@@ -37,7 +38,10 @@ const EMPTY_FORM = {
   phone: '',
 }
 
-function HomePage({ onLogin }) {
+function HomePage({ user, onSignedIn, onSignOut, onLogin }) {
+  const [owner, setOwner] = useState(EMPTY_OWNER)
+  const [credentials, setCredentials] = useState({ email: '', password: '' })
+  const [signingIn, setSigningIn] = useState(false)
   const [businesses, setBusinesses] = useState([])
   const [selectedId, setSelectedId] = useState('')
   const [loading, setLoading] = useState(true)
@@ -70,7 +74,23 @@ function HomePage({ onLogin }) {
 
   useEffect(() => {
     loadBusinesses()
-  }, [])
+  }, [user?.id])
+
+  async function handleSignInSubmit(e) {
+    e.preventDefault()
+    setError('')
+    setRegisterSuccess('')
+    setSigningIn(true)
+    try {
+      const signedIn = await signIn(credentials.email, credentials.password)
+      setCredentials({ email: '', password: '' })
+      onSignedIn(signedIn)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSigningIn(false)
+    }
+  }
 
   function handleLoginSubmit(e) {
     e.preventDefault()
@@ -86,7 +106,13 @@ function HomePage({ onLogin }) {
     setRegisterSuccess('')
     setSubmitting(true)
     try {
-      const created = await createBusiness(form)
+      const created = await createBusiness(
+        user ? form : { ...form, owner: toOwnerPayload(owner) }
+      )
+      if (!user) {
+        onSignedIn(await fetchCurrentUser())
+        setOwner(EMPTY_OWNER)
+      }
       setBusinesses(prev =>
         [...prev, created].sort((a, b) => a.businessName.localeCompare(b.businessName))
       )
@@ -133,8 +159,19 @@ function HomePage({ onLogin }) {
           <div className="zira-login-card">
             <h2>Company Login</h2>
             <p className="subtext">
-              Choose a registered business from the database to open your workspace.
+              {user
+                ? 'Choose a company to open your workspace.'
+                : 'Sign in to open the companies linked to your account.'}
             </p>
+
+            {user && (
+              <p className="subtext">
+                Signed in as <strong>{user.fullName}</strong> ({user.id}){' '}
+                <button type="button" className="secondary-btn" onClick={onSignOut}>
+                  Sign Out
+                </button>
+              </p>
+            )}
 
             {registerSuccess && (
               <div className="success-message">
@@ -153,17 +190,51 @@ function HomePage({ onLogin }) {
               </div>
             )}
 
+            {!user && (
+              <form className="zira-login-form" onSubmit={handleSignInSubmit}>
+                <label>
+                  Email
+                  <input
+                    type="email"
+                    required
+                    autoComplete="username"
+                    value={credentials.email}
+                    onChange={e => setCredentials({ ...credentials, email: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Password
+                  <input
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={credentials.password}
+                    onChange={e => setCredentials({ ...credentials, password: e.target.value })}
+                  />
+                </label>
+                <button type="submit" className="primary-btn zira-login-btn" disabled={signingIn}>
+                  {signingIn ? 'Signing in...' : 'Sign In'}
+                </button>
+              </form>
+            )}
+
+            {!user && businesses.length > 0 && (
+              <p className="subtext">Older companies without a sign-in:</p>
+            )}
+
             {loading ? (
               <p className="subtext">Loading registered businesses...</p>
             ) : businesses.length === 0 ? (
               <div className="empty-login-state">
-                <p className="subtext">No companies found in the database yet.</p>
+                <p className="subtext">
+                  {user ? 'You have no companies yet.' : 'New to Zira? Register your company to create an account.'}
+                </p>
                 <button
                   type="button"
                   className="primary-btn"
                   onClick={() => setShowRegister(true)}
                 >
-                  + Register Your First Company
+                  + Register Your Company
                 </button>
               </div>
             ) : (
@@ -254,6 +325,10 @@ function HomePage({ onLogin }) {
                   />
                 </label>
               </div>
+
+              {!user && <OwnerFields value={owner} onChange={setOwner} />}
+
+              {error && <div className="error-message"><span>{error}</span></div>}
 
               <div className="form-actions">
                 <button

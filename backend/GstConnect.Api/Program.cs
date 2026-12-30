@@ -1,25 +1,173 @@
+using GstConnect.Api.Auth;
 using GstConnect.Api.Data;
 using GstConnect.Api.Models;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
-var builder = WebApplication.CreateBuilder(args);
+static string ResolveStaticWebRoot(string contentRoot)
+{
+    var candidates = new[]
+    {
+        Path.GetFullPath(Path.Combine(contentRoot, "wwwroot")),
+        Path.GetFullPath(Path.Combine(contentRoot, "..", "..", "gst-app", "dist")),
+        Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), "gst-app", "dist")),
+        Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "wwwroot")),
+        Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "gst-app", "dist")),
+    };
+
+    foreach (var candidate in candidates)
+    {
+        if (Directory.Exists(candidate) && File.Exists(Path.Combine(candidate, "index.html")))
+        {
+            return candidate;
+        }
+    }
+
+    return Path.GetFullPath(Path.Combine(contentRoot, "..", "..", "gst-app", "dist"));
+}
+
+static string ResolveConnectionString(IConfiguration configuration)
+{
+    var databaseUrl = Environment.GetEnvironmentVariable("DATABASE_URL");
+    if (!string.IsNullOrWhiteSpace(databaseUrl))
+    {
+        var trimmed = databaseUrl.Trim();
+        if (trimmed.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+        {
+            var uri = new Uri(trimmed);
+            var userInfoParts = uri.UserInfo.Split(':', 2);
+            var username = userInfoParts.Length > 0 ? Uri.UnescapeDataString(userInfoParts[0]) : string.Empty;
+            var password = userInfoParts.Length > 1 ? Uri.UnescapeDataString(userInfoParts[1]) : string.Empty;
+
+            var csb = new NpgsqlConnectionStringBuilder
+            {
+                Host = uri.Host,
+                Port = uri.Port > 0 ? uri.Port : 5432,
+                Database = uri.AbsolutePath.TrimStart('/'),
+                Username = username,
+                Password = password,
+            };
+
+            if (!string.IsNullOrEmpty(uri.Query))
+            {
+                var query = QueryHelpers.ParseQuery(uri.Query);
+                if (query.TryGetValue("sslmode", out var sslModeValues))
+                {
+                    var mode = sslModeValues.ToString().Trim().ToLowerInvariant();
+                    csb.SslMode = mode switch
+                    {
+                        "disable" => SslMode.Disable,
+                        "allow" => SslMode.Allow,
+                        "prefer" => SslMode.Prefer,
+                        "require" => SslMode.Require,
+                        "verify-ca" => SslMode.VerifyCA,
+                        "verify-full" => SslMode.VerifyFull,
+                        _ => csb.SslMode,
+                    };
+                }
+            }
+
+            return csb.ConnectionString;
+        }
+
+        return trimmed;
+    }
+
+    return configuration.GetConnectionString("DefaultConnection")
+        ?? throw new InvalidOperationException("No PostgreSQL connection string configured. Set DATABASE_URL or ConnectionStrings:DefaultConnection.");
+}
+
+var webRootPath = ResolveStaticWebRoot(Directory.GetCurrentDirectory());
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    WebRootPath = webRootPath,
+});
+
+var port = Environment.GetEnvironmentVariable("PORT");
+if (string.IsNullOrWhiteSpace(port))
+{
+    port = "5000";
+}
+builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 
 builder.Services.AddOpenApi();
 
+var connectionString = ResolveConnectionString(builder.Configuration);
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(
-        builder.Configuration.GetConnectionString("DefaultConnection")
-    )
+    options.UseNpgsql(connectionString)
 );
 
+builder.Services.AddDataProtection()
+    .SetApplicationName("Zira")
+    .PersistKeysToDbContext<AppDbContext>();
+
+builder.Services.AddIdentityCore<ZiraUser>(options =>
+    {
+        options.User.RequireUniqueEmail = true;
+        options.Password.RequiredLength = 10;
+        options.Password.RequireDigit = false;
+        options.Password.RequireLowercase = false;
+        options.Password.RequireUppercase = false;
+        options.Password.RequireNonAlphanumeric = false;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+    })
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddSignInManager();
+
+builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme)
+    .AddIdentityCookies();
+
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.Cookie.Name = "zira.auth";
+    options.Cookie.HttpOnly = true;
+    // None + Partitioned lets sign-in work inside an embedded preview frame.
+    // UseCrossSiteGuard covers the cross-site requests this would otherwise allow.
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.None;
+    options.Cookie.Extensions.Add("Partitioned");
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    options.SlidingExpiration = true;
+    options.Events.OnRedirectToLogin = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return Task.CompletedTask;
+    };
+    options.Events.OnRedirectToAccessDenied = context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return Task.CompletedTask;
+    };
+});
+
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.Migrate();
+}
 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
-app.MapGet("/", () => "GST Connect API is running!");
+app.UseDefaultFiles();
+app.UseStaticFiles();
+
+app.UseCrossSiteGuard();
+app.UseAuthentication();
+app.UseBusinessAccess();
+app.MapAccountEndpoints();
+
+app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 
 app.MapGet("/db-check", async (AppDbContext db) =>
 {
@@ -28,43 +176,6 @@ app.MapGet("/db-check", async (AppDbContext db) =>
     return canConnect
         ? Results.Ok("Successfully connected to PostgreSQL!")
         : Results.Problem("Could not connect to PostgreSQL.");
-});
-
-app.MapPost("/api/businesses", async (
-    Business business,
-    AppDbContext db) =>
-{
-    if (string.IsNullOrWhiteSpace(business.BusinessName))
-        return Results.BadRequest("Business name is required.");
-
-    business.GSTIN = (business.GSTIN ?? string.Empty).Trim().ToUpperInvariant();
-    business.PAN = (business.PAN ?? string.Empty).Trim().ToUpperInvariant();
-
-    if (business.GSTIN.Length != 15)
-        return Results.BadRequest("GSTIN must contain exactly 15 characters.");
-
-    if (business.PAN.Length != 10)
-        return Results.BadRequest("PAN must contain exactly 10 characters.");
-
-    if (await db.Businesses.AnyAsync(b => b.GSTIN == business.GSTIN))
-        return Results.Conflict("This GSTIN is already registered.");
-
-    db.Businesses.Add(business);
-    await db.SaveChangesAsync();
-
-    return Results.Created(
-        $"/api/businesses/{business.Id}",
-        business
-    );
-});
-
-app.MapGet("/api/businesses", async (AppDbContext db) =>
-{
-    var businesses = await db.Businesses
-        .OrderBy(b => b.BusinessName)
-        .ToListAsync();
-
-    return Results.Ok(businesses);
 });
 
 app.MapGet("/api/businesses/{businessId:int}/purchase-register", async (
@@ -947,8 +1058,15 @@ app.MapPatch("/api/businesses/{businessId:int}/gst-returns/{returnId:int}", asyn
     int businessId,
     int returnId,
     UpdateGstReturnRequest req,
+    HttpContext http,
     AppDbContext db) =>
 {
+    // The role is unset for companies without an owner.
+    var action = req.Action?.Trim().ToLowerInvariant();
+    if (action is "unlock" or "file"
+        && http.Items[AccessControl.RoleItemKey] is string role && role != BusinessRoles.Owner)
+        return Results.Json("Only the company owner can unlock or file returns.", statusCode: StatusCodes.Status403Forbidden);
+
     var ret = await db.GstReturns
         .Include(r => r.Items)
         .Include(r => r.SalesItems)
@@ -1513,6 +1631,8 @@ app.MapGet("/api/businesses/{businessId:int}/gstr1/json", async (
 
     return Results.Ok(payload);
 });
+
+app.MapFallbackToFile("index.html");
 
 app.Run();
 

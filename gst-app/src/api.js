@@ -1,5 +1,16 @@
 const API_BASE = '/api';
 
+export const UNAUTHORIZED_EVENT = 'zira:unauthorized';
+
+// Tells the app when a session has expired, so it can return to the sign-in screen.
+async function apiFetch(url, options) {
+  const response = await fetch(url, options);
+  if (response.status === 401 && !url.startsWith(`${API_BASE}/auth/`)) {
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  }
+  return response;
+}
+
 const GST_STATE_CODES = {
   '01': 'Jammu and Kashmir',
   '02': 'Himachal Pradesh',
@@ -55,6 +66,8 @@ function normalizeBusiness(item) {
     email: item.email ?? item.Email ?? '',
     phone: item.phone ?? item.Phone ?? '',
     createdAt: item.createdAt ?? item.CreatedAt ?? null,
+    hasOwner: item.hasOwner ?? false,
+    role: item.role ?? null,
   };
 }
 
@@ -70,8 +83,43 @@ async function parseErrorMessage(response, fallback) {
   }
 }
 
+export async function fetchCurrentUser() {
+  const response = await apiFetch(`${API_BASE}/auth/me`);
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to check your sign-in.'));
+  }
+  return (await response.json()).user;
+}
+
+export async function signIn(email, password) {
+  const response = await apiFetch(`${API_BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to sign in.'));
+  }
+  return (await response.json()).user;
+}
+
+export async function signOut() {
+  const response = await apiFetch(`${API_BASE}/auth/logout`, { method: 'POST' });
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to sign out.'));
+  }
+}
+
+export async function fetchBusinessUsers(businessId) {
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/users`);
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response, 'Failed to load business users.'));
+  }
+  return response.json();
+}
+
 export async function fetchBusinesses() {
-  const response = await fetch(`${API_BASE}/businesses`);
+  const response = await apiFetch(`${API_BASE}/businesses`);
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response, 'Failed to load businesses from the database.'));
   }
@@ -86,9 +134,10 @@ export async function createBusiness(business) {
     pan: business.pan.trim().toUpperCase(),
     email: business.email.trim() || null,
     phone: business.phone.trim() || null,
+    owner: business.owner ?? null,
   };
 
-  const response = await fetch(`${API_BASE}/businesses`, {
+  const response = await apiFetch(`${API_BASE}/businesses`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -128,7 +177,7 @@ export async function fetchPurchaseRegister(businessId, { period = '', financial
   if (financialYear) params.set('financialYear', financialYear);
   const qs = params.toString() ? `?${params.toString()}` : '';
 
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/purchase-register${qs}`);
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/purchase-register${qs}`);
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response, 'Failed to load purchase invoices from the database.'));
   }
@@ -152,7 +201,7 @@ export async function createPurchaseRegisterEntry(businessId, entry) {
     sgst: Number(entry.sgst) || 0,
   };
 
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/purchase-register`, {
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/purchase-register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -167,7 +216,7 @@ export async function createPurchaseRegisterEntry(businessId, entry) {
 }
 
 export async function bulkUploadPurchaseRegister(businessId, entries) {
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/purchase-register/bulk`, {
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/purchase-register/bulk`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(entries),
@@ -206,7 +255,7 @@ export async function fetchGstr2b(businessId, { period = '', financialYear = '' 
   if (financialYear) params.set('financialYear', financialYear);
   const qs = params.toString() ? `?${params.toString()}` : '';
 
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/gstr2b${qs}`);
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/gstr2b${qs}`);
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response, 'Failed to load GSTR-2B records from the database.'));
   }
@@ -230,7 +279,7 @@ export async function createGstr2bEntry(businessId, entry) {
     itcAvailability: entry.itcAvailability?.trim() || 'Yes',
   };
 
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/gstr2b`, {
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/gstr2b`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -245,7 +294,7 @@ export async function createGstr2bEntry(businessId, entry) {
 }
 
 export async function bulkUploadGstr2b(businessId, entries) {
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/gstr2b/bulk`, {
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/gstr2b/bulk`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(entries),
@@ -271,7 +320,7 @@ export async function fetchReconciliation(
   if (includeLocked) params.set('includeLocked', 'true');
   const qs = params.toString() ? `?${params.toString()}` : '';
 
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/reconciliation${qs}`);
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/reconciliation${qs}`);
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response, 'Failed to run GST reconciliation.'));
   }
@@ -279,7 +328,7 @@ export async function fetchReconciliation(
 }
 
 export async function fetchGstReturns(businessId) {
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/gst-returns`);
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/gst-returns`);
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response, 'Failed to load GST returns.'));
   }
@@ -287,7 +336,7 @@ export async function fetchGstReturns(businessId) {
 }
 
 export async function fetchGstReturnDetail(businessId, returnId) {
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/gst-returns/${returnId}`);
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/gst-returns/${returnId}`);
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response, 'Failed to load GST return details.'));
   }
@@ -295,7 +344,7 @@ export async function fetchGstReturnDetail(businessId, returnId) {
 }
 
 export async function generateGstReturn(businessId, payload) {
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/gst-returns/generate`, {
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/gst-returns/generate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -307,7 +356,7 @@ export async function generateGstReturn(businessId, payload) {
 }
 
 export async function updateGstReturn(businessId, returnId, payload) {
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/gst-returns/${returnId}`, {
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/gst-returns/${returnId}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -319,7 +368,7 @@ export async function updateGstReturn(businessId, returnId, payload) {
 }
 
 export async function deleteGstReturn(businessId, returnId) {
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/gst-returns/${returnId}`, {
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/gst-returns/${returnId}`, {
     method: 'DELETE',
   });
   if (!response.ok) {
@@ -353,7 +402,7 @@ export async function fetchSalesInvoices(businessId, { period = '', financialYea
   if (financialYear) params.set('financialYear', financialYear);
   const qs = params.toString() ? `?${params.toString()}` : '';
 
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/sales-invoices${qs}`);
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/sales-invoices${qs}`);
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response, 'Failed to load sales invoices.'));
   }
@@ -376,7 +425,7 @@ export async function createSalesInvoice(businessId, entry) {
     sgst: Number(entry.sgst) || 0,
   };
 
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/sales-invoices`, {
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/sales-invoices`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -390,7 +439,7 @@ export async function createSalesInvoice(businessId, entry) {
 }
 
 export async function bulkUploadSalesInvoices(businessId, entries) {
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/sales-invoices/bulk`, {
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/sales-invoices/bulk`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(entries),
@@ -408,7 +457,7 @@ export async function fetchGstr1Json(businessId, { returnId = null, period = '',
   if (financialYear) params.set('financialYear', financialYear);
   const qs = params.toString() ? `?${params.toString()}` : '';
 
-  const response = await fetch(`${API_BASE}/businesses/${businessId}/gstr1/json${qs}`);
+  const response = await apiFetch(`${API_BASE}/businesses/${businessId}/gstr1/json${qs}`);
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response, 'Failed to generate GSTR-1 JSON.'));
   }

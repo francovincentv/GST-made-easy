@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { createBusiness, fetchBusinesses } from './api'
+import { createBusiness, fetchBusinesses, fetchBusinessUsers, fetchCurrentUser } from './api'
+import OwnerFields, { EMPTY_OWNER, toOwnerPayload } from './OwnerFields'
 
 const EMPTY_BUSINESS_FORM = {
   name: '',
@@ -10,7 +11,9 @@ const EMPTY_BUSINESS_FORM = {
   phone: ''
 }
 
-function BusinessAccounts({ selectedBusiness, onSelectBusiness }) {
+function BusinessAccounts({ selectedBusiness, onSelectBusiness, user, onSignedIn }) {
+  const [owner, setOwner] = useState(EMPTY_OWNER)
+  const [accountUsers, setAccountUsers] = useState([])
   const [businesses, setBusinesses] = useState([])
   const [selectedBusinessId, setSelectedBusinessId] = useState(selectedBusiness?.id ?? null)
   const [loading, setLoading] = useState(true)
@@ -62,6 +65,18 @@ function BusinessAccounts({ selectedBusiness, onSelectBusiness }) {
   const activeBusiness =
     businesses.find(b => b.id === selectedBusinessId) || businesses[0] || selectedBusiness || null
 
+  useEffect(() => {
+    setAccountUsers([])
+    if (!activeBusiness?.hasOwner) return
+    let current = true
+    fetchBusinessUsers(activeBusiness.id)
+      .then(list => current && setAccountUsers(list))
+      .catch(err => current && setError(err.message))
+    return () => {
+      current = false
+    }
+  }, [activeBusiness?.id, activeBusiness?.hasOwner])
+
   function handleBusinessSwitch(id) {
     setSelectedBusinessId(id)
     const found = businesses.find(b => b.id === id)
@@ -100,7 +115,13 @@ function BusinessAccounts({ selectedBusiness, onSelectBusiness }) {
     setSubmitting(true)
 
     try {
-      const created = await createBusiness(newBusiness)
+      const created = await createBusiness(
+        user ? newBusiness : { ...newBusiness, owner: toOwnerPayload(owner) }
+      )
+      if (!user) {
+        onSignedIn(await fetchCurrentUser())
+        setOwner(EMPTY_OWNER)
+      }
       setBusinesses(prev =>
         [...prev, created].sort((a, b) => a.businessName.localeCompare(b.businessName))
       )
@@ -228,6 +249,8 @@ function BusinessAccounts({ selectedBusiness, onSelectBusiness }) {
               </label>
             </div>
 
+            {!user && <OwnerFields value={owner} onChange={setOwner} />}
+
             <div className="form-actions">
               <button type="button" className="secondary-btn" onClick={() => setShowBusinessForm(false)}>
                 Cancel
@@ -297,6 +320,40 @@ function BusinessAccounts({ selectedBusiness, onSelectBusiness }) {
         )}
       </section>
 
+      {activeBusiness?.hasOwner ? (
+      <section className="business-panel">
+        <div className="panel-heading">
+          <div>
+            <h2>Business Users</h2>
+            <p className="subtext">People with access to this business.</p>
+          </div>
+        </div>
+        <div className="table-scroll">
+          <table className="users-table">
+            <thead>
+              <tr>
+                <th>USER ID</th>
+                <th>USER</th>
+                <th>EMAIL</th>
+                <th>ROLE</th>
+                <th>STATUS</th>
+              </tr>
+            </thead>
+            <tbody>
+              {accountUsers.map(member => (
+                <tr key={member.id}>
+                  <td>{member.id}</td>
+                  <td><strong>{member.name}</strong></td>
+                  <td>{member.email}</td>
+                  <td><span className="role-tag">{member.role}</span></td>
+                  <td><span className="user-status">{member.isActive ? 'Active' : 'Disabled'}</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      ) : (
       <section className="business-panel">
         <div className="panel-heading">
           <div>
@@ -395,6 +452,7 @@ function BusinessAccounts({ selectedBusiness, onSelectBusiness }) {
           </table>
         </div>
       </section>
+      )}
     </div>
   )
 }
