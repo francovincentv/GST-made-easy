@@ -32,9 +32,8 @@ function App() {
       .catch(() => null)
       .then(current => {
         setUser(current)
-        if (!current) {
-          setSelectedBusiness(prev => (prev?.hasOwner ? null : prev))
-        }
+        // A saved company is only reopened for a signed-in member.
+        setSelectedBusiness(prev => (current && prev?.hasOwner ? prev : null))
       })
 
     function handleExpired() {

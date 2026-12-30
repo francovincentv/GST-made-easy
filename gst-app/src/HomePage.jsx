@@ -43,32 +43,29 @@ function HomePage({ user, onSignedIn, onSignOut, onLogin }) {
   const [credentials, setCredentials] = useState({ email: '', password: '' })
   const [signingIn, setSigningIn] = useState(false)
   const [businesses, setBusinesses] = useState([])
-  const [selectedId, setSelectedId] = useState('')
-  const [loading, setLoading] = useState(true)
+  // id of the user whose companies are in `businesses`
+  const [loadedFor, setLoadedFor] = useState(null)
   const [error, setError] = useState('')
 
   const [showRegister, setShowRegister] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [submitting, setSubmitting] = useState(false)
-  const [registerSuccess, setRegisterSuccess] = useState('')
+
+  const loading = Boolean(user) && loadedFor !== user.id && !error
+  const choosingCompany = Boolean(user) && (loading || businesses.length > 0)
 
   async function loadBusinesses() {
-    setLoading(true)
+    if (!user) {
+      setBusinesses([])
+      setLoadedFor(null)
+      return
+    }
     setError('')
     try {
-      const data = await fetchBusinesses()
-      setBusinesses(data)
-      if (data.length > 0) {
-        setSelectedId(prev =>
-          prev && data.some(b => String(b.id) === String(prev)) ? prev : String(data[0].id)
-        )
-      } else {
-        setSelectedId('')
-      }
+      setBusinesses(await fetchBusinesses())
+      setLoadedFor(user.id)
     } catch (err) {
       setError(err.message || 'Could not load businesses from the database.')
-    } finally {
-      setLoading(false)
     }
   }
 
@@ -79,12 +76,17 @@ function HomePage({ user, onSignedIn, onSignOut, onLogin }) {
   async function handleSignInSubmit(e) {
     e.preventDefault()
     setError('')
-    setRegisterSuccess('')
     setSigningIn(true)
     try {
       const signedIn = await signIn(credentials.email, credentials.password)
       setCredentials({ email: '', password: '' })
+      // With a single company there is nothing to choose, so open it straight away.
+      // If the list fails to load here, the company screen loads it again.
+      const companies = await fetchBusinesses().catch(() => [])
       onSignedIn(signedIn)
+      if (companies.length === 1) {
+        onLogin(companies[0])
+      }
     } catch (err) {
       setError(err.message)
     } finally {
@@ -92,18 +94,9 @@ function HomePage({ user, onSignedIn, onSignOut, onLogin }) {
     }
   }
 
-  function handleLoginSubmit(e) {
-    e.preventDefault()
-    const chosen = businesses.find(b => String(b.id) === String(selectedId))
-    if (chosen) {
-      onLogin(chosen)
-    }
-  }
-
   async function handleRegisterSubmit(e) {
     e.preventDefault()
     setError('')
-    setRegisterSuccess('')
     setSubmitting(true)
     try {
       const created = await createBusiness(
@@ -113,13 +106,9 @@ function HomePage({ user, onSignedIn, onSignOut, onLogin }) {
         onSignedIn(await fetchCurrentUser())
         setOwner(EMPTY_OWNER)
       }
-      setBusinesses(prev =>
-        [...prev, created].sort((a, b) => a.businessName.localeCompare(b.businessName))
-      )
-      setSelectedId(String(created.id))
       setForm(EMPTY_FORM)
       setShowRegister(false)
-      setRegisterSuccess(`${created.businessName} registered. You can log in now.`)
+      onLogin(created)
     } catch (err) {
       setError(err.message || 'Failed to register company.')
     } finally {
@@ -136,135 +125,121 @@ function HomePage({ user, onSignedIn, onSignOut, onLogin }) {
             <span className="zira-wordmark-sub">Business Suite</span>
           </div>
         </div>
-        <button
-          type="button"
-          className="secondary-btn"
-          onClick={() => setShowRegister(v => !v)}
-        >
-          {showRegister ? 'Close Registration' : '+ Register Your Company'}
-        </button>
+        <div className="zira-header-actions">
+          {user && (
+            <>
+              <span className="subtext" title={user.id}>Signed in as <strong>{user.fullName}</strong></span>
+              <button type="button" className="secondary-btn" onClick={onSignOut}>
+                Sign Out
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="secondary-btn"
+            onClick={() => setShowRegister(v => !v)}
+          >
+            {showRegister ? 'Close Registration' : '+ Register Your Company'}
+          </button>
+        </div>
       </header>
 
       <main className="zira-main">
-        <section className="zira-hero">
-          <div className="zira-hero-copy">
-            <span className="zira-pill">Unified Business Platform</span>
-            <h1>Run your entire business with Zira.</h1>
-            <p>
-              Register your company once and access GST compliance, accounting,
-              invoicing, and AI-powered finance workflows from a single workspace.
-            </p>
-          </div>
-
-          <div className="zira-login-card">
-            <h2>Company Login</h2>
-            <p className="subtext">
-              {user
-                ? 'Choose a company to open your workspace.'
-                : 'Sign in to open the companies linked to your account.'}
-            </p>
-
-            {user && (
-              <p className="subtext">
-                Signed in as <strong>{user.fullName}</strong> ({user.id}){' '}
-                <button type="button" className="secondary-btn" onClick={onSignOut}>
-                  Sign Out
-                </button>
-              </p>
-            )}
-
-            {registerSuccess && (
-              <div className="success-message">
-                <span>{registerSuccess}</span>
-                <button type="button" onClick={() => setRegisterSuccess('')}>×</button>
-              </div>
-            )}
-
-            {error && (
-              <div className="error-message">
-                <span>{error}</span>
-                <div className="error-actions">
-                  <button type="button" onClick={loadBusinesses}>Retry</button>
-                  <button type="button" onClick={() => setError('')}>×</button>
-                </div>
-              </div>
-            )}
-
-            {!user && (
-              <form className="zira-login-form" onSubmit={handleSignInSubmit}>
-                <label>
-                  Email
-                  <input
-                    type="email"
-                    required
-                    autoComplete="username"
-                    value={credentials.email}
-                    onChange={e => setCredentials({ ...credentials, email: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Password
-                  <input
-                    type="password"
-                    required
-                    autoComplete="current-password"
-                    value={credentials.password}
-                    onChange={e => setCredentials({ ...credentials, password: e.target.value })}
-                  />
-                </label>
-                <button type="submit" className="primary-btn zira-login-btn" disabled={signingIn}>
-                  {signingIn ? 'Signing in...' : 'Sign In'}
-                </button>
-              </form>
-            )}
-
-            {!user && businesses.length > 0 && (
-              <p className="subtext">Older companies without a sign-in:</p>
-            )}
+        {choosingCompany ? (
+          <section className="company-picker">
+            <div>
+              <h1>Choose a company</h1>
+              <p className="subtext">Select the business you want to work on.</p>
+            </div>
 
             {loading ? (
-              <p className="subtext">Loading registered businesses...</p>
-            ) : businesses.length === 0 ? (
-              <div className="empty-login-state">
-                <p className="subtext">
-                  {user ? 'You have no companies yet.' : 'New to Zira? Register your company to create an account.'}
-                </p>
-                <button
-                  type="button"
-                  className="primary-btn"
-                  onClick={() => setShowRegister(true)}
-                >
-                  + Register Your Company
-                </button>
-              </div>
+              <p className="subtext">Loading your companies...</p>
             ) : (
-              <form className="zira-login-form" onSubmit={handleLoginSubmit}>
-                <label>
-                  Select Business
-                  <select
-                    value={selectedId}
-                    onChange={e => setSelectedId(e.target.value)}
-                    required
+              <div className="company-grid">
+                {businesses.map(b => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className="company-card"
+                    onClick={() => onLogin(b)}
                   >
-                    {businesses.map(b => (
-                      <option key={b.id} value={b.id}>
-                        {b.businessName} — {b.gstin}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <button
-                  type="submit"
-                  className="primary-btn zira-login-btn"
-                  disabled={!selectedId}
-                >
-                  Login to Zira GST →
-                </button>
-              </form>
+                    <span className="company-card-top">
+                      <span className="company-initial">{b.businessName.charAt(0).toUpperCase()}</span>
+                      <span className="role-tag">{b.role}</span>
+                    </span>
+                    <strong>{b.businessName}</strong>
+                    <span>GSTIN: {b.gstin}</span>
+                    {b.state && <span>{b.state}</span>}
+                  </button>
+                ))}
+              </div>
             )}
-          </div>
-        </section>
+          </section>
+        ) : (
+          <section className="zira-hero">
+            <div className="zira-hero-copy">
+              <span className="zira-pill">Unified Business Platform</span>
+              <h1>Run your entire business with Zira.</h1>
+              <p>
+                Register your company once and access GST compliance, accounting,
+                invoicing, and AI-powered finance workflows from a single workspace.
+              </p>
+            </div>
+
+            <div className="zira-login-card">
+              <h2>Company Login</h2>
+
+              {error && (
+                <div className="error-message">
+                  <span>{error}</span>
+                  <div className="error-actions">
+                    {user && <button type="button" onClick={loadBusinesses}>Retry</button>}
+                    <button type="button" onClick={() => setError('')}>×</button>
+                  </div>
+                </div>
+              )}
+
+              {user ? (
+                <div className="empty-login-state">
+                  <p className="subtext">You have no companies yet.</p>
+                  <button type="button" className="primary-btn" onClick={() => setShowRegister(true)}>
+                    + Register Your Company
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <p className="subtext">Sign in to open the companies linked to your account.</p>
+                  <form className="zira-login-form" onSubmit={handleSignInSubmit}>
+                    <label>
+                      Email
+                      <input
+                        type="email"
+                        required
+                        autoComplete="username"
+                        value={credentials.email}
+                        onChange={e => setCredentials({ ...credentials, email: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Password
+                      <input
+                        type="password"
+                        required
+                        autoComplete="current-password"
+                        value={credentials.password}
+                        onChange={e => setCredentials({ ...credentials, password: e.target.value })}
+                      />
+                    </label>
+                    <button type="submit" className="primary-btn zira-login-btn" disabled={signingIn}>
+                      {signingIn ? 'Signing in...' : 'Sign In'}
+                    </button>
+                  </form>
+                  <p className="subtext">New to Zira? Register your company to create an account.</p>
+                </>
+              )}
+            </div>
+          </section>
+        )}
 
         {showRegister && (
           <section className="business-panel zira-register-panel">

@@ -1371,3 +1371,73 @@ button, select {
   padding: 2px 7px;
   border-radius: 4px;
 }
+
+/* Company selection screen */
+.zira-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.company-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.company-picker h1 {
+  margin: 0 0 8px;
+  font-size: 26px;
+  color: #16334a;
+}
+
+.company-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.company-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  color: #6c7b8e;
+  background: white;
+  border: 1px solid #e7ecf2;
+  border-radius: 10px;
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+
+.company-card strong {
+  font-size: 15px;
+  color: #16334a;
+}
+
+.company-card:hover,
+.company-card:focus-visible {
+  border-color: #168e80;
+  box-shadow: 0 4px 14px rgba(22, 142, 128, 0.12);
+}
+
+.company-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.company-initial {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: #d7e9e7;
+  color: #146b64;
+  font-weight: bold;
+}

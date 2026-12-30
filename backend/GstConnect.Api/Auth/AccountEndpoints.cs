@@ -125,7 +125,7 @@ public static class AccountEndpoints
                 Describe(business, hasOwner: true, BusinessRoles.Owner));
         });
 
-        // The signed-in user's companies, plus older companies that have no owner yet.
+        // Only the signed-in user's companies. Older companies with no members are not listed.
         app.MapGet("/api/businesses", async (ClaimsPrincipal principal, AppDbContext db) =>
         {
             var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -133,17 +133,16 @@ public static class AccountEndpoints
                 .Select(b => new
                 {
                     Business = b,
-                    HasOwner = db.BusinessUsers.Any(m => m.BusinessId == b.Id),
                     Role = db.BusinessUsers
                         .Where(m => m.BusinessId == b.Id && m.UserId == userId && m.User!.IsActive)
                         .Select(m => m.Role)
                         .FirstOrDefault(),
                 })
-                .Where(x => !x.HasOwner || x.Role != null)
+                .Where(x => x.Role != null)
                 .OrderBy(x => x.Business.BusinessName)
                 .ToListAsync();
 
-            return Results.Ok(rows.Select(x => Describe(x.Business, x.HasOwner, x.Role)));
+            return Results.Ok(rows.Select(x => Describe(x.Business, hasOwner: true, x.Role)));
         });
 
         // Membership is checked by UseBusinessAccess.
