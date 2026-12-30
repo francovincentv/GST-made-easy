@@ -321,29 +321,31 @@ function HomePage({ user, onSignedIn, onSignOut, onLogin }) {
           </section>
         )}
 
-        <section className="zira-portfolio">
-          <div className="section-heading">
-            <h2>Zira Product Portfolio</h2>
-            <span>One company profile across every module</span>
-          </div>
+        {!choosingCompany && (
+          <section className="zira-portfolio">
+            <div className="section-heading">
+              <h2>Zira Product Portfolio</h2>
+              <span>One company profile across every module</span>
+            </div>
 
-          <div className="portfolio-grid">
-            {PRODUCTS.map(product => (
-              <div
-                key={product.name}
-                className={product.active ? 'product-card active' : 'product-card'}
-              >
-                <div className="product-card-top">
-                  <h3>{product.name}</h3>
-                  <span className={product.active ? 'product-badge live' : 'product-badge'}>
-                    {product.tag}
-                  </span>
+            <div className="portfolio-grid">
+              {PRODUCTS.map(product => (
+                <div
+                  key={product.name}
+                  className={product.active ? 'product-card active' : 'product-card'}
+                >
+                  <div className="product-card-top">
+                    <h3>{product.name}</h3>
+                    <span className={product.active ? 'product-badge live' : 'product-badge'}>
+                      {product.tag}
+                    </span>
+                  </div>
+                  <p>{product.description}</p>
                 </div>
-                <p>{product.description}</p>
-              </div>
-            ))}
-          </div>
-        </section>
+              ))}
+            </div>
+          </section>
+        )}
       </main>
     </div>
   )
