@@ -1441,3 +1441,9 @@ button, select {
   color: #146b64;
   font-weight: bold;
 }
+
+.zira-register-btn {
+  padding: 12px 16px;
+  font-size: 13px;
+  font-weight: 600;
+}

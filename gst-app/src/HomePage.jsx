@@ -136,8 +136,11 @@ function HomePage({ user, onSignedIn, onSignOut, onLogin }) {
           )}
           <button
             type="button"
-            className="secondary-btn"
-            onClick={() => setShowRegister(v => !v)}
+            className={showRegister ? 'secondary-btn' : 'primary-btn zira-register-btn'}
+            onClick={() => {
+              setError('')
+              setShowRegister(v => !v)
+            }}
           >
             {showRegister ? 'Close Registration' : '+ Register Your Company'}
           </button>
@@ -145,7 +148,7 @@ function HomePage({ user, onSignedIn, onSignOut, onLogin }) {
       </header>
 
       <main className="zira-main">
-        {choosingCompany ? (
+        {showRegister ? null : choosingCompany ? (
           <section className="company-picker">
             <div>
               <h1>Choose a company</h1>
